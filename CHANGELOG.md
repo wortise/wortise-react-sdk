@@ -1,4 +1,4 @@
-## 1.8.2-beta.1
+## Unreleased
 
 * Wortise Android SDK updated to version 1.8.2-beta01
 * Wortise iOS SDK updated to version 1.8.2-beta.1
@@ -8,6 +8,7 @@
 * Banner `onFailedToLoad` and `onRevenuePaid` listeners now receive the data directly, as their types declare (it is still available in `nativeEvent` too)
 * Android: a banner is now destroyed when its component is unmounted, instead of when the activity is destroyed
 * iOS: fixed an error when loading App Open, interstitial and rewarded ads without request parameters
+* Fullscreen ads (interstitial, rewarded and app open) expire and are refreshed automatically: new `reloadAd()` and `setAutoRefresh()` methods and `onInterstitialRefreshed`, `onRewardedRefreshed` and `onAppOpenRefreshed` events
 
 ## 1.8.1
 

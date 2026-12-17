@@ -61,7 +61,11 @@ RCT_EXTERN_METHOD(pollAd:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(reloadAd:(NSDictionary *)requestParameters)
+
 RCT_EXTERN_METHOD(setAdUnitId:(NSString *)adUnitId)
+
+RCT_EXTERN_METHOD(setAutoRefresh:(BOOL)autoRefresh)
 
 RCT_EXTERN_METHOD(setAutoReload:(BOOL)autoReload)
 
@@ -176,7 +180,11 @@ RCT_EXTERN_METHOD(pollAd:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(reloadAd:(NSDictionary *)requestParameters)
+
 RCT_EXTERN_METHOD(setAdUnitId:(NSString *)adUnitId)
+
+RCT_EXTERN_METHOD(setAutoRefresh:(BOOL)autoRefresh)
 
 RCT_EXTERN_METHOD(showAd:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
@@ -220,7 +228,11 @@ RCT_EXTERN_METHOD(pollAd:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(reloadAd:(NSDictionary *)requestParameters)
+
 RCT_EXTERN_METHOD(setAdUnitId:(NSString *)adUnitId)
+
+RCT_EXTERN_METHOD(setAutoRefresh:(BOOL)autoRefresh)
 
 RCT_EXTERN_METHOD(showAd:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)

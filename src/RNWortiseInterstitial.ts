@@ -17,6 +17,7 @@ type InterstitialEventMap = {
   onInterstitialFailedToShow: { message: string; name: string };
   onInterstitialImpression: null;
   onInterstitialLoaded: null;
+  onInterstitialRefreshed: null;
   onInterstitialRevenuePaid: WortiseRevenueData;
   onInterstitialShown: null;
 };
@@ -75,12 +76,20 @@ export default {
     return RNWortiseInterstitial.pollAd(adUnitId);
   },
 
+  reloadAd(requestParameters?: WortiseRequestParameters) {
+    RNWortiseInterstitial.reloadAd(requestParameters ?? {});
+  },
+
   removeAllListeners(eventType: InterstitialEvent) {
     emitter.removeAllListeners(eventType);
   },
 
   setAdUnitId(adUnitId: string) {
     RNWortiseInterstitial.setAdUnitId(adUnitId);
+  },
+
+  setAutoRefresh(autoRefresh: boolean) {
+    RNWortiseInterstitial.setAutoRefresh(autoRefresh);
   },
 
   showAd() {
