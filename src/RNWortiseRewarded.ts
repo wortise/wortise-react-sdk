@@ -18,6 +18,7 @@ type RewardedEventMap = {
   onRewardedFailedToShow: { message: string; name: string };
   onRewardedImpression: null;
   onRewardedLoaded: null;
+  onRewardedRefreshed: null;
   onRewardedRevenuePaid: WortiseRevenueData;
   onRewardedShown: null;
 };
@@ -76,12 +77,20 @@ export default {
     return RNWortiseRewarded.pollAd(adUnitId);
   },
 
+  reloadAd(requestParameters?: WortiseRequestParameters) {
+    RNWortiseRewarded.reloadAd(requestParameters ?? {});
+  },
+
   removeAllListeners(eventType: RewardedEvent) {
     emitter.removeAllListeners(eventType);
   },
 
   setAdUnitId(adUnitId: string) {
     RNWortiseRewarded.setAdUnitId(adUnitId);
+  },
+
+  setAutoRefresh(autoRefresh: boolean) {
+    RNWortiseRewarded.setAutoRefresh(autoRefresh);
   },
 
   showAd() {
