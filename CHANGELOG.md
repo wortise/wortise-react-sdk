@@ -1,13 +1,15 @@
-## 1.8.2-beta.1
+## Unreleased
 
 * Wortise Android SDK updated to version 1.8.2-beta01
 * Wortise iOS SDK updated to version 1.8.2-beta.1
 * Android: requires Android Gradle Plugin 8.9.1+, compileSdk 36 and minSdk 24
-* Supported versions: React Native 0.81.5+, React 19.1+ and, optionally, Expo SDK 54+
+* **Breaking:** raised the minimum supported versions to React Native 0.81.5, React 19.1 and, optionally, Expo SDK 54 (`react-native`, `react`, `expo` and `@expo/config-plugins` peer dependencies)
 * Android: banner events use React Native's event dispatcher, for compatibility with newer React Native versions
 * Banner `onFailedToLoad` and `onRevenuePaid` listeners now receive the data directly, as their types declare (it is still available in `nativeEvent` too)
 * Android: a banner is now destroyed when its component is unmounted, instead of when the activity is destroyed
 * iOS: fixed an error when loading App Open, interstitial and rewarded ads without request parameters
+* Ad preloaders for interstitial, rewarded and app open ads: `startPreload()` with `bufferSize` and `requestParameters` options, `pollAd()`, `isAdAvailable()`, `getNumAdsAvailable()`, `destroyPreload()` and `destroyAllPreloads()` on each fullscreen module, with preloaded, failed to preload and exhausted events
+* The Expo config plugin adds the CocoaPods sources that WortiseSDK needs to the Podfile
 
 ## 1.8.1
 
