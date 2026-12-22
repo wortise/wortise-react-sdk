@@ -17,6 +17,7 @@ type AppOpenEventMap = {
   onAppOpenFailedToShow: { message: string; name: string };
   onAppOpenImpression: null;
   onAppOpenLoaded: null;
+  onAppOpenRefreshed: null;
   onAppOpenRevenuePaid: WortiseRevenueData;
   onAppOpenShown: null;
 };
@@ -75,12 +76,20 @@ export default {
     return RNWortiseAppOpen.pollAd(adUnitId);
   },
 
+  reloadAd(requestParameters?: WortiseRequestParameters) {
+    RNWortiseAppOpen.reloadAd(requestParameters ?? {});
+  },
+
   removeAllListeners(eventType: AppOpenEvent) {
     emitter.removeAllListeners(eventType);
   },
 
   setAdUnitId(adUnitId: string) {
     RNWortiseAppOpen.setAdUnitId(adUnitId);
+  },
+
+  setAutoRefresh(autoRefresh: boolean) {
+    RNWortiseAppOpen.setAutoRefresh(autoRefresh);
   },
 
   setAutoReload(autoReload: boolean) {
