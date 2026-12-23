@@ -52,4 +52,16 @@ internal class FullscreenModuleDispatcher {
       WortiseLog.e("Fullscreen ad cleanup failed", exception)
     }
   }
+
+  fun validateAdUnitId(adUnitId: String?, promise: Promise? = null): String? {
+    if (adUnitId != null) return adUnitId
+
+    if (promise != null) {
+      promise.reject("E_INVALID_AD_UNIT_ID", "Ad unit ID must be a string")
+    } else {
+      WortiseLog.w("Ad unit ID must be a string")
+    }
+
+    return null
+  }
 }

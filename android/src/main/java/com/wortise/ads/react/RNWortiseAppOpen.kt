@@ -32,19 +32,19 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   private val preloadListener = object : PreloadListener {
 
     override fun onAdFailedToPreload(adUnitId: String, error: AdError) {
-      val params = error.toWritableMap().also {
-        it.putString("adUnitId", adUnitId)
+      sendEvent(EVENT_FAILED_TO_PRELOAD) {
+        error.toWritableMap().also {
+          it.putString("adUnitId", adUnitId)
+        }
       }
-
-      sendEvent(EVENT_FAILED_TO_PRELOAD, params)
     }
 
     override fun onAdPreloaded(adUnitId: String) {
-      sendEvent(EVENT_AD_PRELOADED, adUnitIdMap(adUnitId))
+      sendEvent(EVENT_AD_PRELOADED) { adUnitIdMap(adUnitId) }
     }
 
     override fun onAdsExhausted(adUnitId: String) {
-      sendEvent(EVENT_ADS_EXHAUSTED, adUnitIdMap(adUnitId))
+      sendEvent(EVENT_ADS_EXHAUSTED) { adUnitIdMap(adUnitId) }
     }
   }
 
@@ -72,9 +72,11 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   }
 
   @ReactMethod
-  fun createAd(adUnitId: String) {
+  fun createAd(adUnitId: String?) {
     dispatcher.dispatch {
-      getOrCreateAd(adUnitId)
+      val id = dispatcher.validateAdUnitId(adUnitId) ?: return@dispatch
+
+      getOrCreateAd(id)
     }
   }
 
@@ -89,20 +91,24 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   }
 
   @ReactMethod
-  fun destroyPreload(adUnitId: String, promise: Promise) {
+  fun destroyPreload(adUnitId: String?, promise: Promise) {
     dispatcher.dispatch(promise) {
-      val destroyed = adUnitId in ownedPreloads && AppOpenAdPreloader.destroy(adUnitId)
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
 
-      ownedPreloads.remove(adUnitId)
+      val destroyed = id in ownedPreloads && AppOpenAdPreloader.destroy(id)
+
+      ownedPreloads.remove(id)
 
       promise.resolve(destroyed)
     }
   }
 
   @ReactMethod
-  fun getNumAdsAvailable(adUnitId: String, promise: Promise) {
+  fun getNumAdsAvailable(adUnitId: String?, promise: Promise) {
     dispatcher.dispatch(promise) {
-      promise.resolve(AppOpenAdPreloader.getNumAdsAvailable(adUnitId))
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
+
+      promise.resolve(AppOpenAdPreloader.getNumAdsAvailable(id))
     }
   }
 
@@ -166,25 +172,27 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   }
 
   @ReactMethod
-  fun pollAd(adUnitId: String, promise: Promise) {
+  fun pollAd(adUnitId: String?, promise: Promise) {
     dispatcher.dispatch(promise) {
-      if (instances[adUnitId]?.isShowing == true) {
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
+
+      if (instances[id]?.isShowing == true) {
         promise.resolve(false)
         return@dispatch
       }
 
-      val ad = AppOpenAdPreloader.pollAd(adUnitId) ?: run {
+      val ad = AppOpenAdPreloader.pollAd(id) ?: run {
         promise.resolve(false)
         return@dispatch
       }
 
-      val previous = instances[adUnitId]
+      val previous = instances[id]
 
       ad.autoRefresh = previous?.autoRefresh ?: true
       ad.autoReload  = previous?.autoReload  ?: false
 
-      ad.listener         = this
-      instances[adUnitId] = ad
+      ad.listener   = this
+      instances[id] = ad
 
       previous?.listener = null
 
@@ -221,11 +229,13 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   fun removeListeners(count: Int) {}
 
   @ReactMethod
-  fun setAdUnitId(adUnitId: String) {
+  fun setAdUnitId(adUnitId: String?) {
     dispatcher.dispatch {
-      selectedAdUnitId = adUnitId
+      val id = dispatcher.validateAdUnitId(adUnitId) ?: return@dispatch
 
-      getOrCreateAd(adUnitId)
+      selectedAdUnitId = id
+
+      getOrCreateAd(id)
     }
   }
 
@@ -262,17 +272,19 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   }
 
   @ReactMethod
-  fun startPreload(adUnitId: String, options: ReadableMap?, promise: Promise) {
+  fun startPreload(adUnitId: String?, options: ReadableMap?, promise: Promise) {
     dispatcher.dispatch(promise) {
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
+
       val started = AppOpenAdPreloader.start(
         context       = reactApplicationContext,
-        adUnitId      = adUnitId,
+        adUnitId      = id,
         configuration = options.toPreloadConfiguration(),
         listener      = preloadListener
       )
 
       if (started) {
-        ownedPreloads.add(adUnitId)
+        ownedPreloads.add(id)
       }
 
       promise.resolve(started)
@@ -367,12 +379,16 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
     eventEmitter.emit(eventName, params)
   }
 
-  private fun sendAdEvent(ad: AppOpenAd, eventName: String, data: WritableMap? = null) {
-    dispatcher.dispatch { emitAdEvent(ad, eventName, data) }
+  private fun sendAdEvent(
+    ad:        AppOpenAd,
+    eventName: String,
+    data:      () -> WritableMap? = { null }
+  ) {
+    dispatcher.dispatch { emitAdEvent(ad, eventName, data()) }
   }
 
-  private fun sendEvent(eventName: String, params: WritableMap? = null) {
-    dispatcher.dispatch { emitEvent(eventName, params) }
+  private fun sendEvent(eventName: String, params: () -> WritableMap) {
+    dispatcher.dispatch { emitEvent(eventName, params()) }
   }
 
   override fun onHostDestroy() {
@@ -417,11 +433,11 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   }
 
   override fun onAppOpenFailedToLoad(ad: AppOpenAd, error: AdError) {
-    sendAdEvent(ad, EVENT_FAILED_TO_LOAD, error.toWritableMap())
+    sendAdEvent(ad, EVENT_FAILED_TO_LOAD) { error.toWritableMap() }
   }
 
   override fun onAppOpenFailedToShow(ad: AppOpenAd, error: AdError) {
-    sendAdEvent(ad, EVENT_FAILED_TO_SHOW, error.toWritableMap())
+    sendAdEvent(ad, EVENT_FAILED_TO_SHOW) { error.toWritableMap() }
   }
 
   override fun onAppOpenImpression(ad: AppOpenAd) {
@@ -437,7 +453,7 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   }
 
   override fun onAppOpenRevenuePaid(ad: AppOpenAd, data: RevenueData) {
-    sendAdEvent(ad, EVENT_REVENUE_PAID, data.toWritableMap())
+    sendAdEvent(ad, EVENT_REVENUE_PAID) { data.toWritableMap() }
   }
 
   override fun onAppOpenShown(ad: AppOpenAd) {

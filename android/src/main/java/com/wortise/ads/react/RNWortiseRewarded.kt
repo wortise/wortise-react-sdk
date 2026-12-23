@@ -31,19 +31,19 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   private val preloadListener = object : PreloadListener {
 
     override fun onAdFailedToPreload(adUnitId: String, error: AdError) {
-      val params = error.toWritableMap().also {
-        it.putString("adUnitId", adUnitId)
+      sendEvent(EVENT_FAILED_TO_PRELOAD) {
+        error.toWritableMap().also {
+          it.putString("adUnitId", adUnitId)
+        }
       }
-
-      sendEvent(EVENT_FAILED_TO_PRELOAD, params)
     }
 
     override fun onAdPreloaded(adUnitId: String) {
-      sendEvent(EVENT_AD_PRELOADED, adUnitIdMap(adUnitId))
+      sendEvent(EVENT_AD_PRELOADED) { adUnitIdMap(adUnitId) }
     }
 
     override fun onAdsExhausted(adUnitId: String) {
-      sendEvent(EVENT_ADS_EXHAUSTED, adUnitIdMap(adUnitId))
+      sendEvent(EVENT_ADS_EXHAUSTED) { adUnitIdMap(adUnitId) }
     }
   }
 
@@ -76,9 +76,11 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   @ReactMethod
-  fun createAd(adUnitId: String) {
+  fun createAd(adUnitId: String?) {
     dispatcher.dispatch {
-      getOrCreateAd(adUnitId)
+      val id = dispatcher.validateAdUnitId(adUnitId) ?: return@dispatch
+
+      getOrCreateAd(id)
     }
   }
 
@@ -93,21 +95,25 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   @ReactMethod
-  fun destroyPreload(adUnitId: String, promise: Promise) {
+  fun destroyPreload(adUnitId: String?, promise: Promise) {
     dispatcher.dispatch(promise) {
-      val destroyed = adUnitId in ownedPreloads && RewardedAdPreloader.destroy(adUnitId)
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
 
-      ownedPreloads.remove(adUnitId)
-      preloadParameters.remove(adUnitId)
+      val destroyed = id in ownedPreloads && RewardedAdPreloader.destroy(id)
+
+      ownedPreloads.remove(id)
+      preloadParameters.remove(id)
 
       promise.resolve(destroyed)
     }
   }
 
   @ReactMethod
-  fun getNumAdsAvailable(adUnitId: String, promise: Promise) {
+  fun getNumAdsAvailable(adUnitId: String?, promise: Promise) {
     dispatcher.dispatch(promise) {
-      promise.resolve(RewardedAdPreloader.getNumAdsAvailable(adUnitId))
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
+
+      promise.resolve(RewardedAdPreloader.getNumAdsAvailable(id))
     }
   }
 
@@ -173,25 +179,27 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   @ReactMethod
-  fun pollAd(adUnitId: String, promise: Promise) {
+  fun pollAd(adUnitId: String?, promise: Promise) {
     dispatcher.dispatch(promise) {
-      if (instances[adUnitId]?.isShowing == true) {
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
+
+      if (instances[id]?.isShowing == true) {
         promise.resolve(false)
         return@dispatch
       }
 
-      val ad = RewardedAdPreloader.pollAd(adUnitId) ?: run {
+      val ad = RewardedAdPreloader.pollAd(id) ?: run {
         promise.resolve(false)
         return@dispatch
       }
 
-      val previous = instances[adUnitId]
+      val previous = instances[id]
 
-      ad.autoRefresh              = previous?.autoRefresh       ?: true
-      requestParameters[adUnitId] = preloadParameters[adUnitId] ?: RequestParameters()
+      ad.autoRefresh        = previous?.autoRefresh ?: true
+      requestParameters[id] = preloadParameters[id] ?: RequestParameters()
 
-      ad.listener         = this
-      instances[adUnitId] = ad
+      ad.listener   = this
+      instances[id] = ad
 
       previous?.listener = null
 
@@ -230,11 +238,13 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   fun removeListeners(count: Int) {}
 
   @ReactMethod
-  fun setAdUnitId(adUnitId: String) {
+  fun setAdUnitId(adUnitId: String?) {
     dispatcher.dispatch {
-      selectedAdUnitId = adUnitId
+      val id = dispatcher.validateAdUnitId(adUnitId) ?: return@dispatch
 
-      getOrCreateAd(adUnitId)
+      selectedAdUnitId = id
+
+      getOrCreateAd(id)
     }
   }
 
@@ -273,20 +283,22 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   @ReactMethod
-  fun startPreload(adUnitId: String, options: ReadableMap?, promise: Promise) {
+  fun startPreload(adUnitId: String?, options: ReadableMap?, promise: Promise) {
     dispatcher.dispatch(promise) {
+      val id = dispatcher.validateAdUnitId(adUnitId, promise) ?: return@dispatch
+
       val configuration = options.toPreloadConfiguration()
 
       val started = RewardedAdPreloader.start(
         context       = reactApplicationContext,
-        adUnitId      = adUnitId,
+        adUnitId      = id,
         configuration = configuration,
         listener      = preloadListener
       )
 
       if (started) {
-        ownedPreloads.add(adUnitId)
-        preloadParameters[adUnitId] = configuration.parameters ?: RequestParameters()
+        ownedPreloads.add(id)
+        preloadParameters[id] = configuration.parameters ?: RequestParameters()
       }
 
       promise.resolve(started)
@@ -367,12 +379,16 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
     eventEmitter.emit(eventName, params)
   }
 
-  private fun sendAdEvent(ad: RewardedAd, eventName: String, data: WritableMap? = null) {
-    dispatcher.dispatch { emitAdEvent(ad, eventName, data) }
+  private fun sendAdEvent(
+    ad:        RewardedAd,
+    eventName: String,
+    data:      () -> WritableMap? = { null }
+  ) {
+    dispatcher.dispatch { emitAdEvent(ad, eventName, data()) }
   }
 
-  private fun sendEvent(eventName: String, params: WritableMap? = null) {
-    dispatcher.dispatch { emitEvent(eventName, params) }
+  private fun sendEvent(eventName: String, params: () -> WritableMap) {
+    dispatcher.dispatch { emitEvent(eventName, params()) }
   }
 
   override fun onHostDestroy() {
@@ -416,13 +432,13 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   override fun onRewardedCompleted(ad: RewardedAd, reward: Reward) {
-    val event = Arguments.createMap()
-
-    event.putInt    ("amount",  reward.amount)
-    event.putString ("label",   reward.label)
-    event.putBoolean("success", reward.success)
-
-    sendAdEvent(ad, EVENT_COMPLETED, event)
+    sendAdEvent(ad, EVENT_COMPLETED) {
+      Arguments.createMap().also {
+        it.putInt    ("amount",  reward.amount)
+        it.putString ("label",   reward.label)
+        it.putBoolean("success", reward.success)
+      }
+    }
   }
 
   override fun onRewardedDismissed(ad: RewardedAd) {
@@ -438,11 +454,11 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   override fun onRewardedFailedToLoad(ad: RewardedAd, error: AdError) {
-    sendAdEvent(ad, EVENT_FAILED_TO_LOAD, error.toWritableMap())
+    sendAdEvent(ad, EVENT_FAILED_TO_LOAD) { error.toWritableMap() }
   }
 
   override fun onRewardedFailedToShow(ad: RewardedAd, error: AdError) {
-    sendAdEvent(ad, EVENT_FAILED_TO_SHOW, error.toWritableMap())
+    sendAdEvent(ad, EVENT_FAILED_TO_SHOW) { error.toWritableMap() }
   }
 
   override fun onRewardedImpression(ad: RewardedAd) {
@@ -458,7 +474,7 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   override fun onRewardedRevenuePaid(ad: RewardedAd, data: RevenueData) {
-    sendAdEvent(ad, EVENT_REVENUE_PAID, data.toWritableMap())
+    sendAdEvent(ad, EVENT_REVENUE_PAID) { data.toWritableMap() }
   }
 
   override fun onRewardedShown(ad: RewardedAd) {
