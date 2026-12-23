@@ -1,7 +1,7 @@
 ## Unreleased
 
-* Wortise Android SDK updated to version 1.9.0
-* Wortise iOS SDK updated to version 1.8.2-beta.1
+* Wortise Android SDK updated to version 1.9.0-beta01
+* Wortise iOS SDK updated to version 1.9.0-beta.1
 * Android: requires Android Gradle Plugin 8.9.1+, compileSdk 36 and minSdk 24
 * **Breaking:** raised the minimum supported versions to React Native 0.81.5, React 19.1 and, optionally, Expo SDK 54 (`react-native`, `react`, `expo` and `@expo/config-plugins` peer dependencies)
 * Android: banner events use React Native's event dispatcher, for compatibility with newer React Native versions
