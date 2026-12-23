@@ -24,11 +24,14 @@ type InterstitialEventMap = {
 
 export type InterstitialEvent = keyof InterstitialEventMap;
 
+const independentAdUnits = new Set<string>();
+
 let selectedAdUnitId: string | null = null;
 let selectionVersion = 0;
 
 function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions = {}) {
   RNWortiseInterstitial.createAd(adUnitId);
+  independentAdUnits.add(adUnitId);
 
   if (options.autoRefresh !== undefined) {
     RNWortiseInterstitial.setAutoRefresh(adUnitId, options.autoRefresh);
@@ -39,7 +42,13 @@ function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions =
   }
 
   return Object.assign(
-    createFullscreenAd<InterstitialEventMap>(RNWortiseInterstitial, emitter, () => adUnitId),
+    createFullscreenAd<InterstitialEventMap>(
+      RNWortiseInterstitial,
+      emitter,
+      () => adUnitId,
+      false,
+      () => independentAdUnits.delete(adUnitId),
+    ),
     {
       adUnitId,
 
@@ -56,12 +65,28 @@ function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions =
 
 export type WortiseInterstitialAd = ReturnType<typeof createForAdUnit>;
 
+function selectAdUnit(adUnitId: string, polled = false): void {
+  if (
+    selectedAdUnitId !== null &&
+    !independentAdUnits.has(selectedAdUnitId) &&
+    (!polled || selectedAdUnitId !== adUnitId)
+  ) {
+    RNWortiseInterstitial.destroy(selectedAdUnitId);
+  }
+
+  selectedAdUnitId = adUnitId;
+  RNWortiseInterstitial.setAdUnitId(adUnitId);
+}
+
 export default Object.assign(
   createFullscreenAd<InterstitialEventMap>(
     RNWortiseInterstitial,
     emitter,
     () => selectedAdUnitId,
     true,
+    id => {
+      if (id !== null) independentAdUnits.delete(id);
+    },
   ),
   {
     createForAdUnit,
@@ -87,8 +112,7 @@ export default Object.assign(
       const polled: boolean = await RNWortiseInterstitial.pollAd(adUnitId);
 
       if (polled && version === selectionVersion) {
-        selectedAdUnitId = adUnitId;
-        RNWortiseInterstitial.setAdUnitId(adUnitId);
+        selectAdUnit(adUnitId, true);
       }
 
       return polled;
@@ -96,8 +120,7 @@ export default Object.assign(
 
     setAdUnitId(adUnitId: string): void {
       selectionVersion++;
-      selectedAdUnitId = adUnitId;
-      RNWortiseInterstitial.setAdUnitId(adUnitId);
+      selectAdUnit(adUnitId);
     },
 
     setReloadOnDismissed(enabled: boolean): void {

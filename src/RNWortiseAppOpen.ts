@@ -24,11 +24,14 @@ type AppOpenEventMap = {
 
 export type AppOpenEvent = keyof AppOpenEventMap;
 
+const independentAdUnits = new Set<string>();
+
 let selectedAdUnitId: string | null = null;
 let selectionVersion = 0;
 
 function createForAdUnit(adUnitId: string, options: WortiseAppOpenAdOptions = {}) {
   RNWortiseAppOpen.createAd(adUnitId);
+  independentAdUnits.add(adUnitId);
 
   if (options.autoRefresh !== undefined) {
     RNWortiseAppOpen.setAutoRefresh(adUnitId, options.autoRefresh);
@@ -39,7 +42,13 @@ function createForAdUnit(adUnitId: string, options: WortiseAppOpenAdOptions = {}
   }
 
   return Object.assign(
-    createFullscreenAd<AppOpenEventMap>(RNWortiseAppOpen, emitter, () => adUnitId),
+    createFullscreenAd<AppOpenEventMap>(
+      RNWortiseAppOpen,
+      emitter,
+      () => adUnitId,
+      false,
+      () => independentAdUnits.delete(adUnitId),
+    ),
     {
       adUnitId,
 
@@ -60,8 +69,29 @@ function createForAdUnit(adUnitId: string, options: WortiseAppOpenAdOptions = {}
 
 export type WortiseAppOpenAd = ReturnType<typeof createForAdUnit>;
 
+function selectAdUnit(adUnitId: string, polled = false): void {
+  if (
+    selectedAdUnitId !== null &&
+    !independentAdUnits.has(selectedAdUnitId) &&
+    (!polled || selectedAdUnitId !== adUnitId)
+  ) {
+    RNWortiseAppOpen.destroy(selectedAdUnitId);
+  }
+
+  selectedAdUnitId = adUnitId;
+  RNWortiseAppOpen.setAdUnitId(adUnitId);
+}
+
 export default Object.assign(
-  createFullscreenAd<AppOpenEventMap>(RNWortiseAppOpen, emitter, () => selectedAdUnitId, true),
+  createFullscreenAd<AppOpenEventMap>(
+    RNWortiseAppOpen,
+    emitter,
+    () => selectedAdUnitId,
+    true,
+    id => {
+      if (id !== null) independentAdUnits.delete(id);
+    },
+  ),
   {
     createForAdUnit,
 
@@ -86,8 +116,7 @@ export default Object.assign(
       const polled: boolean = await RNWortiseAppOpen.pollAd(adUnitId);
 
       if (polled && version === selectionVersion) {
-        selectedAdUnitId = adUnitId;
-        RNWortiseAppOpen.setAdUnitId(adUnitId);
+        selectAdUnit(adUnitId, true);
       }
 
       return polled;
@@ -95,8 +124,7 @@ export default Object.assign(
 
     setAdUnitId(adUnitId: string): void {
       selectionVersion++;
-      selectedAdUnitId = adUnitId;
-      RNWortiseAppOpen.setAdUnitId(adUnitId);
+      selectAdUnit(adUnitId);
     },
 
     setAutoReload(autoReload: boolean): void {

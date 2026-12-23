@@ -73,6 +73,73 @@ function loadModule(kind) {
 }
 
 for (const kind of ['AppOpen', 'Interstitial', 'Rewarded']) {
+  test(`${kind} releases the previous legacy ad when selecting another unit`, async () => {
+    const { api, calls } = loadModule(kind);
+
+    api.setAdUnitId('home');
+    api.setAdUnitId('game');
+    api.setAdUnitId('game');
+    assert.deepEqual(calls, [
+      ['setAdUnitId', 'home'],
+      ['destroy', 'home'],
+      ['setAdUnitId', 'game'],
+      ['destroy', 'game'],
+      ['setAdUnitId', 'game'],
+    ]);
+
+    calls.length = 0;
+    const home = api.createForAdUnit('home');
+    api.setAdUnitId('home');
+    api.setAdUnitId('game');
+    home.loadAd();
+    assert.deepEqual(
+      calls.map(([method, id]) => [method, id]),
+      [
+        ['createAd', 'home'],
+        ['destroy', 'game'],
+        ['setAdUnitId', 'home'],
+        ['setAdUnitId', 'game'],
+        ['loadAd', 'home'],
+      ],
+    );
+
+    calls.length = 0;
+    home.destroy();
+    api.setAdUnitId('home');
+    api.setAdUnitId('other');
+    assert.deepEqual(calls, [
+      ['destroy', 'home'],
+      ['destroy', 'game'],
+      ['setAdUnitId', 'home'],
+      ['destroy', 'home'],
+      ['setAdUnitId', 'other'],
+    ]);
+
+    calls.length = 0;
+    assert.equal(await api.pollAd('other'), true);
+    assert.deepEqual(calls, [
+      ['pollAd', 'other'],
+      ['setAdUnitId', 'other'],
+    ]);
+  });
+
+  test(`${kind} clears independent ownership when destroyed through the module`, () => {
+    const { api, calls } = loadModule(kind);
+
+    api.createForAdUnit('home');
+    api.setAdUnitId('home');
+    api.destroy();
+    api.setAdUnitId('game');
+
+    assert.deepEqual(calls, [
+      ['createAd', 'home'],
+      ['setAdUnitId', 'home'],
+      ['destroy', 'home'],
+      ['destroy', 'home'],
+      ['setAdUnitId', 'game'],
+    ]);
+  });
+
   test(`${kind} preserves preload subscriptions when a duplicate start returns false`, async () => {
     const { api, calls, emit, setStartResult } = loadModule(kind);
     const event = `on${kind}AdPreloaded`;

@@ -137,7 +137,7 @@ Handles created for the same format and `adUnitId` share the native ad and confi
 
 Preloaders remain available on each fullscreen module. After starting a preloader, call `handle.pollAd()` to replace that unit's current ad with a preloaded ad. It resolves to `false` if the pool is empty. The replacement preserves that unit's auto-refresh, auto-reload and reload-on-dismiss settings.
 
-The existing module methods remain available. `setAdUnitId()` selects which unit they operate on and retains ads for the other units. Module-level ad listeners follow the selected unit. Module-level preload listeners receive events for every unit.
+The existing module methods remain available. `setAdUnitId()` releases the previous module ad when selecting a new unit. Ads created through `createForAdUnit()` remain available until explicitly destroyed, including when the module selects the same unit. Module-level ad listeners follow the selected unit. Module-level preload listeners receive events for every unit.
 
 ## Test a local package with Yarn
 

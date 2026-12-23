@@ -32,6 +32,7 @@ export function createFullscreenAd<EventMap extends object>(
   emitter: NativeEventEmitter,
   getAdUnitId: () => string | null,
   isDefault = false,
+  onDestroy?: (adUnitId: string | null) => void,
 ) {
   const subscriptions = new Map<keyof EventMap & string, Set<EmitterSubscription>>();
 
@@ -91,7 +92,9 @@ export function createFullscreenAd<EventMap extends object>(
     },
 
     destroy(): void {
-      nativeModule.destroy(getAdUnitId());
+      const adUnitId = getAdUnitId();
+      nativeModule.destroy(adUnitId);
+      onDestroy?.(adUnitId);
     },
 
     loadAd(requestParameters?: WortiseRequestParameters): void {

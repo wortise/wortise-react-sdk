@@ -25,11 +25,14 @@ type RewardedEventMap = {
 
 export type RewardedEvent = keyof RewardedEventMap;
 
+const independentAdUnits = new Set<string>();
+
 let selectedAdUnitId: string | null = null;
 let selectionVersion = 0;
 
 function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions = {}) {
   RNWortiseRewarded.createAd(adUnitId);
+  independentAdUnits.add(adUnitId);
 
   if (options.autoRefresh !== undefined) {
     RNWortiseRewarded.setAutoRefresh(adUnitId, options.autoRefresh);
@@ -40,7 +43,13 @@ function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions =
   }
 
   return Object.assign(
-    createFullscreenAd<RewardedEventMap>(RNWortiseRewarded, emitter, () => adUnitId),
+    createFullscreenAd<RewardedEventMap>(
+      RNWortiseRewarded,
+      emitter,
+      () => adUnitId,
+      false,
+      () => independentAdUnits.delete(adUnitId),
+    ),
     {
       adUnitId,
 
@@ -57,8 +66,29 @@ function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions =
 
 export type WortiseRewardedAd = ReturnType<typeof createForAdUnit>;
 
+function selectAdUnit(adUnitId: string, polled = false): void {
+  if (
+    selectedAdUnitId !== null &&
+    !independentAdUnits.has(selectedAdUnitId) &&
+    (!polled || selectedAdUnitId !== adUnitId)
+  ) {
+    RNWortiseRewarded.destroy(selectedAdUnitId);
+  }
+
+  selectedAdUnitId = adUnitId;
+  RNWortiseRewarded.setAdUnitId(adUnitId);
+}
+
 export default Object.assign(
-  createFullscreenAd<RewardedEventMap>(RNWortiseRewarded, emitter, () => selectedAdUnitId, true),
+  createFullscreenAd<RewardedEventMap>(
+    RNWortiseRewarded,
+    emitter,
+    () => selectedAdUnitId,
+    true,
+    id => {
+      if (id !== null) independentAdUnits.delete(id);
+    },
+  ),
   {
     createForAdUnit,
 
@@ -83,8 +113,7 @@ export default Object.assign(
       const polled: boolean = await RNWortiseRewarded.pollAd(adUnitId);
 
       if (polled && version === selectionVersion) {
-        selectedAdUnitId = adUnitId;
-        RNWortiseRewarded.setAdUnitId(adUnitId);
+        selectAdUnit(adUnitId, true);
       }
 
       return polled;
@@ -92,8 +121,7 @@ export default Object.assign(
 
     setAdUnitId(adUnitId: string): void {
       selectionVersion++;
-      selectedAdUnitId = adUnitId;
-      RNWortiseRewarded.setAdUnitId(adUnitId);
+      selectAdUnit(adUnitId);
     },
 
     setReloadOnDismissed(enabled: boolean): void {
