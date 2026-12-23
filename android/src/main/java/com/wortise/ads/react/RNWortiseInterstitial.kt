@@ -7,7 +7,6 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
-import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.wortise.ads.AdError
@@ -22,11 +21,15 @@ import com.wortise.ads.react.extensions.toWritableMap
 
 class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext), InterstitialAd.Listener, LifecycleEventListener {
 
+  private val dispatcher = FullscreenModuleDispatcher()
+
   private val eventEmitter by lazy {
     reactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
   }
 
   private val instances = mutableMapOf<String, InterstitialAd>()
+
+  private val ownedPreloads = mutableSetOf<String>()
 
   private val preloadListener = object : PreloadListener {
 
@@ -68,37 +71,35 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun cooldownRemainingMs(adUnitId: String?, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.cooldownRemainingMs?.toDouble() ?: 0.0)
     }
   }
 
   @ReactMethod
   fun createAd(adUnitId: String) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch {
       getOrCreateAd(adUnitId)
     }
   }
 
   @ReactMethod
   fun destroy(adUnitId: String?) {
-    UiThreadUtil.runOnUiThread { destroyAd(adUnitId) }
+    dispatcher.dispatch { destroyAd(adUnitId) }
   }
 
   @ReactMethod
   fun destroyAllPreloads() {
-    UiThreadUtil.runOnUiThread {
-      InterstitialAdPreloader.destroyAll()
-      preloadParameters.clear()
-    }
+    dispatcher.dispatch { destroyOwnedPreloads() }
   }
 
   @ReactMethod
   fun destroyPreload(adUnitId: String, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
-      val destroyed = InterstitialAdPreloader.destroy(adUnitId)
+    dispatcher.dispatch(promise) {
+      val destroyed = adUnitId in ownedPreloads && InterstitialAdPreloader.destroy(adUnitId)
 
-      if (destroyed) preloadParameters.remove(adUnitId)
+      ownedPreloads.remove(adUnitId)
+      preloadParameters.remove(adUnitId)
 
       promise.resolve(destroyed)
     }
@@ -106,45 +107,51 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun getNumAdsAvailable(adUnitId: String, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       promise.resolve(InterstitialAdPreloader.getNumAdsAvailable(adUnitId))
     }
   }
 
   @ReactMethod
   fun isAvailable(adUnitId: String?, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isAvailable == true)
     }
   }
 
   @ReactMethod
   fun isDestroyed(adUnitId: String?, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isDestroyed ?: true)
     }
   }
 
   @ReactMethod
   fun isInCooldown(adUnitId: String?, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isInCooldown == true)
     }
   }
 
   @ReactMethod
   fun isShowing(adUnitId: String?, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isShowing == true)
     }
   }
 
   @ReactMethod
   fun loadAd(adUnitId: String?, requestParameters: ReadableMap?) {
-    UiThreadUtil.runOnUiThread {
-      val id = adUnitId ?: selectedAdUnitId ?: return@runOnUiThread
+    dispatcher.dispatch {
+      val id = adUnitId ?: selectedAdUnitId ?: run {
+        dispatcher.missingAd(null)
+        return@dispatch
+      }
 
-      val ad = instances[id] ?: return@runOnUiThread
+      val ad = instances[id] ?: run {
+        dispatcher.missingAd(id)
+        return@dispatch
+      }
 
       val parameters = requestParameters.toRequestParameters()
 
@@ -156,22 +163,27 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun pollAd(adUnitId: String, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
-      val ad = InterstitialAdPreloader.pollAd(adUnitId) ?: run {
+    dispatcher.dispatch(promise) {
+      if (instances[adUnitId]?.isShowing == true) {
         promise.resolve(false)
-        return@runOnUiThread
+        return@dispatch
       }
 
-      val previous = instances.remove(adUnitId)
+      val ad = InterstitialAdPreloader.pollAd(adUnitId) ?: run {
+        promise.resolve(false)
+        return@dispatch
+      }
+
+      val previous = instances[adUnitId]
 
       ad.autoRefresh = previous?.autoRefresh ?: true
       requestParameters[adUnitId] = preloadParameters[adUnitId] ?: RequestParameters()
 
-      previous?.listener = null
-      previous?.destroy()
-
       ad.listener = this
       instances[adUnitId] = ad
+
+      previous?.listener = null
+      if (previous != null) dispatcher.cleanUp { previous.destroy() }
 
       promise.resolve(true)
     }
@@ -179,10 +191,16 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun reloadAd(adUnitId: String?, requestParameters: ReadableMap?) {
-    UiThreadUtil.runOnUiThread {
-      val id = adUnitId ?: selectedAdUnitId ?: return@runOnUiThread
+    dispatcher.dispatch {
+      val id = adUnitId ?: selectedAdUnitId ?: run {
+        dispatcher.missingAd(null)
+        return@dispatch
+      }
 
-      val ad = instances[id] ?: return@runOnUiThread
+      val ad = instances[id] ?: run {
+        dispatcher.missingAd(id)
+        return@dispatch
+      }
 
       val parameters = requestParameters.toRequestParameters()
 
@@ -197,7 +215,7 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun setAdUnitId(adUnitId: String) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch {
       selectedAdUnitId = adUnitId
 
       getOrCreateAd(adUnitId)
@@ -206,15 +224,15 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun setAutoRefresh(adUnitId: String?, autoRefresh: Boolean) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch {
       getAd(adUnitId)?.autoRefresh = autoRefresh
     }
   }
 
   @ReactMethod
   fun setReloadOnDismissed(adUnitId: String?, enabled: Boolean) {
-    UiThreadUtil.runOnUiThread {
-      val id = adUnitId ?: selectedAdUnitId ?: return@runOnUiThread
+    dispatcher.dispatch {
+      val id = adUnitId ?: selectedAdUnitId ?: return@dispatch
 
       if (enabled) reloadOnDismissed.add(id) else reloadOnDismissed.remove(id)
     }
@@ -222,12 +240,12 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun showAd(adUnitId: String?, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       val interstitialAd = getAd(adUnitId)
 
       if (interstitialAd == null) {
         promise.resolve(false)
-        return@runOnUiThread
+        return@dispatch
       }
 
       val currentActivity = reactApplicationContext.currentActivity
@@ -240,7 +258,7 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
 
   @ReactMethod
   fun startPreload(adUnitId: String, options: ReadableMap?, promise: Promise) {
-    UiThreadUtil.runOnUiThread {
+    dispatcher.dispatch(promise) {
       val configuration = options.toPreloadConfiguration()
       val started = InterstitialAdPreloader.start(
         context       = reactApplicationContext,
@@ -250,6 +268,7 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
       )
 
       if (started) {
+        ownedPreloads.add(adUnitId)
         preloadParameters[adUnitId] = configuration.parameters ?: RequestParameters()
       }
 
@@ -262,16 +281,28 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
     it.putString("adUnitId", adUnitId)
   }
 
+  private fun destroyOwnedPreloads() {
+    ownedPreloads.toList().forEach { id ->
+      dispatcher.cleanUp {
+        InterstitialAdPreloader.destroy(id)
+        ownedPreloads.remove(id)
+        preloadParameters.remove(id)
+      }
+    }
+  }
+
   private fun destroyAd(adUnitId: String?) {
     val id = adUnitId ?: selectedAdUnitId ?: return
 
-    instances.remove(id)?.also {
-      it.listener = null
-      it.destroy()
-    }
+    if (selectedAdUnitId == id) selectedAdUnitId = null
+
+    val ad = instances.remove(id)
 
     reloadOnDismissed.remove(id)
     requestParameters.remove(id)
+
+    ad?.listener = null
+    ad?.destroy()
   }
 
   private fun getAd(adUnitId: String?): InterstitialAd? {
@@ -288,34 +319,44 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
     }
   }
 
-  private fun sendAdEvent(ad: InterstitialAd, eventName: String, data: WritableMap? = null) {
+  private fun emitAdEvent(ad: InterstitialAd, eventName: String, data: WritableMap? = null) {
     val id = instances.entries.firstOrNull { it.value === ad }?.key ?: return
 
     val params = adUnitIdMap(id).also { it.putMap("data", data) }
 
-    sendEvent(eventName, params)
+    emitEvent(eventName, params)
   }
 
-  private fun sendEvent(eventName: String, params: WritableMap? = null) {
+  private fun emitEvent(eventName: String, params: WritableMap? = null) {
+    if (dispatcher.isInvalidated || !reactApplicationContext.hasActiveReactInstance()) return
+
     eventEmitter.emit(eventName, params)
   }
 
+  private fun sendAdEvent(ad: InterstitialAd, eventName: String, data: WritableMap? = null) {
+    dispatcher.dispatch { emitAdEvent(ad, eventName, data) }
+  }
+
+  private fun sendEvent(eventName: String, params: WritableMap? = null) {
+    dispatcher.dispatch { emitEvent(eventName, params) }
+  }
+
   override fun onHostDestroy() {
-    UiThreadUtil.runOnUiThread {
-      instances.keys.toList().forEach { destroyAd(it) }
+    dispatcher.dispatch {
+      instances.keys.toList().forEach { id -> dispatcher.cleanUp { destroyAd(id) } }
     }
   }
 
   override fun invalidate() {
-    UiThreadUtil.runOnUiThread {
-      instances.keys.toList().forEach { destroyAd(it) }
+    if (!dispatcher.invalidate {
+      instances.keys.toList().forEach { id -> dispatcher.cleanUp { destroyAd(id) } }
 
-      InterstitialAdPreloader.destroyAll()
+      destroyOwnedPreloads()
       preloadParameters.clear()
       requestParameters.clear()
       reloadOnDismissed.clear()
       selectedAdUnitId = null
-    }
+    }) return
 
     reactApplicationContext.removeLifecycleEventListener(this)
 
@@ -331,12 +372,14 @@ class RNWortiseInterstitial(reactContext: ReactApplicationContext) : ReactContex
   }
 
   override fun onInterstitialDismissed(ad: InterstitialAd) {
-    sendAdEvent(ad, EVENT_DISMISSED)
+    dispatcher.dispatch {
+      emitAdEvent(ad, EVENT_DISMISSED)
 
-    val id = instances.entries.firstOrNull { it.value === ad }?.key ?: return
+      val id = instances.entries.firstOrNull { it.value === ad }?.key ?: return@dispatch
 
-    if (id in reloadOnDismissed) {
-      ad.loadAd(requestParameters[id])
+      if (id in reloadOnDismissed) {
+        ad.loadAd(requestParameters[id])
+      }
     }
   }
 

@@ -26,6 +26,7 @@ export type InterstitialEvent = keyof InterstitialEventMap;
 
 const independentAdUnits = new Set<string>();
 
+let appliedSelectionVersion = 0;
 let selectedAdUnitId: string | null = null;
 let selectionVersion = 0;
 
@@ -85,6 +86,8 @@ export default Object.assign(
     () => selectedAdUnitId,
     true,
     id => {
+      appliedSelectionVersion = ++selectionVersion;
+
       if (id !== null) independentAdUnits.delete(id);
     },
   ),
@@ -111,7 +114,8 @@ export default Object.assign(
       const version = ++selectionVersion;
       const polled: boolean = await RNWortiseInterstitial.pollAd(adUnitId);
 
-      if (polled && version === selectionVersion) {
+      if (polled && version > appliedSelectionVersion) {
+        appliedSelectionVersion = version;
         selectAdUnit(adUnitId, true);
       }
 
@@ -119,7 +123,7 @@ export default Object.assign(
     },
 
     setAdUnitId(adUnitId: string): void {
-      selectionVersion++;
+      appliedSelectionVersion = ++selectionVersion;
       selectAdUnit(adUnitId);
     },
 

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F1B0C2D32F0C000000000001 /* FullscreenModuleDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0C2D32F0C000000000002 /* FullscreenModuleDispatcher.swift */; };
 		679637B02D4A775B007E0120 /* RNWortiseRewarded.swift in Sources */ = {isa = PBXBuildFile; fileRef = 679637AE2D4A775B007E0120 /* RNWortiseRewarded.swift */; };
 		679637B12D4A775B007E0120 /* RNWortiseBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 679637AC2D4A775B007E0120 /* RNWortiseBanner.swift */; };
 		679637B22D4A775B007E0120 /* RNWortiseAppOpen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 679637AB2D4A775B007E0120 /* RNWortiseAppOpen.swift */; };
@@ -21,6 +22,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		F1B0C2D32F0C000000000002 /* FullscreenModuleDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullscreenModuleDispatcher.swift; sourceTree = "<group>"; };
 		679637AB2D4A775B007E0120 /* RNWortiseAppOpen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RNWortiseAppOpen.swift; sourceTree = "<group>"; };
 		679637AC2D4A775B007E0120 /* RNWortiseBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RNWortiseBanner.swift; sourceTree = "<group>"; };
 		679637AE2D4A775B007E0120 /* RNWortiseRewarded.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RNWortiseRewarded.swift; sourceTree = "<group>"; };
@@ -56,6 +58,7 @@
 				67F942602D4A80050011C684 /* RNWortiseBannerView.swift */,
 				67DD3B012D4A3DFA00064C49 /* RNWortiseConsentManager.swift */,
 				67DD3B022D4A3DFA00064C49 /* RNWortiseDataManager.swift */,
+				F1B0C2D32F0C000000000002 /* FullscreenModuleDispatcher.swift */,
 				67DD3B032D4A3DFA00064C49 /* RNWortiseInterstitial.swift */,
 				679637AE2D4A775B007E0120 /* RNWortiseRewarded.swift */,
 				67DD3B042D4A3DFA00064C49 /* RNWortiseSdk.h */,
@@ -157,6 +160,7 @@
 				67DD3B072D4A3DFA00064C49 /* RNWortiseAdSettings.swift in Sources */,
 				67DD3B082D4A3DFA00064C49 /* RNWortiseConsentManager.swift in Sources */,
 				67DD3B092D4A3DFA00064C49 /* RNWortiseDataManager.swift in Sources */,
+				F1B0C2D32F0C000000000001 /* FullscreenModuleDispatcher.swift in Sources */,
 				67DD3B0A2D4A3DFA00064C49 /* RNWortiseInterstitial.swift in Sources */,
 				67F942612D4A80050011C684 /* RNWortiseBannerView.swift in Sources */,
 				679637B02D4A775B007E0120 /* RNWortiseRewarded.swift in Sources */,

@@ -20,7 +20,11 @@ class RNWortiseRewarded: RCTEventEmitter {
     fileprivate static let EVENT_SHOWN             = "onRewardedShown"
 
 
+    private let dispatcher = FullscreenModuleDispatcher()
+
     private var instances: [String: WARewardedAd] = [:]
+
+    private var ownedPreloads: Set<String> = []
 
     private var preloadParameters: [String: WARequestParameters] = [:]
 
@@ -56,85 +60,88 @@ class RNWortiseRewarded: RCTEventEmitter {
 
 
     @objc(cooldownRemainingMs:resolve:reject:)
-    func cooldownRemainingMs(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func cooldownRemainingMs(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
             resolve(Int((self?.getAd(adUnitId)?.cooldownRemaining ?? 0) * 1000))
         }
     }
 
     @objc(createAd:)
     func createAd(_ adUnitId: String) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
             _ = self?.getOrCreateAd(adUnitId)
         }
     }
 
     @objc(destroy:)
     func destroy(_ adUnitId: String?) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
             self?.destroyAd(adUnitId)
         }
     }
 
     @objc
     func destroyAllPreloads() {
-        DispatchQueue.main.async { [weak self] in
-            WARewardedAdPreloader.destroyAll()
-            self?.preloadParameters.removeAll()
+        dispatcher.dispatch { [weak self] in
+            self?.destroyOwnedPreloads()
         }
     }
 
     @objc(destroyPreload:resolve:reject:)
-    func destroyPreload(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func destroyPreload(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+
+            guard let self = self, self.ownedPreloads.remove(adUnitId) != nil else {
+                resolve(false)
+                return
+            }
+
             let destroyed = WARewardedAdPreloader.destroy(adUnitId: adUnitId)
 
-            if destroyed {
-                self?.preloadParameters.removeValue(forKey: adUnitId)
-            }
+            self.preloadParameters.removeValue(forKey: adUnitId)
 
             resolve(destroyed)
         }
     }
 
     @objc(getNumAdsAvailable:resolve:reject:)
-    func getNumAdsAvailable(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async {
+    func getNumAdsAvailable(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) {
             resolve(WARewardedAdPreloader.numAdsAvailable(adUnitId: adUnitId))
         }
     }
 
     @objc(isAvailable:resolve:reject:)
-    func isAvailable(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func isAvailable(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
             resolve(self?.getAd(adUnitId)?.isAvailable ?? false)
         }
     }
 
     @objc(isDestroyed:resolve:reject:)
-    func isDestroyed(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func isDestroyed(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
             resolve(self?.getAd(adUnitId)?.isDestroyed ?? true)
         }
     }
 
     @objc(isInCooldown:resolve:reject:)
-    func isInCooldown(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func isInCooldown(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
             resolve(self?.getAd(adUnitId)?.isInCooldown ?? false)
         }
     }
 
     @objc(isShowing:resolve:reject:)
-    func isShowing(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func isShowing(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
             resolve(self?.getAd(adUnitId)?.isShowing ?? false)
         }
     }
 
     @objc(loadAd:requestParameters:)
     func loadAd(_ adUnitId: String?, requestParameters: NSDictionary?) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
 
             guard let self = self, let id = adUnitId ?? self.selectedAdUnitId,
                   let ad = self.instances[id] else { return }
@@ -148,10 +155,12 @@ class RNWortiseRewarded: RCTEventEmitter {
     }
 
     @objc(pollAd:resolve:reject:)
-    func pollAd(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func pollAd(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
 
-            guard let self = self, let ad = WARewardedAdPreloader.pollAd(adUnitId: adUnitId) else {
+            guard let self = self,
+                  self.instances[adUnitId]?.isShowing != true,
+                  let ad = WARewardedAdPreloader.pollAd(adUnitId: adUnitId) else {
                 resolve(false)
                 return
             }
@@ -173,7 +182,7 @@ class RNWortiseRewarded: RCTEventEmitter {
 
     @objc(reloadAd:requestParameters:)
     func reloadAd(_ adUnitId: String?, requestParameters: NSDictionary?) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
 
             guard let self = self, let id = adUnitId ?? self.selectedAdUnitId,
                   let ad = self.instances[id] else { return }
@@ -188,7 +197,7 @@ class RNWortiseRewarded: RCTEventEmitter {
 
     @objc(setAdUnitId:)
     func setAdUnitId(_ adUnitId: String) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
 
             guard let self = self else {
                 return
@@ -202,14 +211,14 @@ class RNWortiseRewarded: RCTEventEmitter {
 
     @objc(setAutoRefresh:autoRefresh:)
     func setAutoRefresh(_ adUnitId: String?, autoRefresh: Bool) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
             self?.getAd(adUnitId)?.autoRefresh = autoRefresh
         }
     }
 
     @objc(setReloadOnDismissed:enabled:)
     func setReloadOnDismissed(_ adUnitId: String?, enabled: Bool) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
             guard let self = self, let id = adUnitId ?? self.selectedAdUnitId else { return }
 
             if enabled {
@@ -221,8 +230,8 @@ class RNWortiseRewarded: RCTEventEmitter {
     }
 
     @objc(showAd:resolve:reject:)
-    func showAd(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func showAd(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
 
             guard let rewardedAd = self?.getAd(adUnitId),
                   let controller = RCTPresentedViewController() else {
@@ -237,8 +246,13 @@ class RNWortiseRewarded: RCTEventEmitter {
     }
 
     @objc(startPreload:options:resolve:reject:)
-    func startPreload(_ adUnitId: String, options: NSDictionary?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func startPreload(_ adUnitId: String, options: NSDictionary?, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+
+            guard let self = self else {
+                resolve(false)
+                return
+            }
 
             let configuration = WAPreloadConfiguration.from(options)
             let started = WARewardedAdPreloader.start(
@@ -248,7 +262,8 @@ class RNWortiseRewarded: RCTEventEmitter {
             )
 
             if started {
-                self?.preloadParameters[adUnitId] = configuration.parameters
+                self.ownedPreloads.insert(adUnitId)
+                self.preloadParameters[adUnitId] = configuration.parameters
             }
 
             resolve(started)
@@ -274,6 +289,8 @@ class RNWortiseRewarded: RCTEventEmitter {
     private func destroyAd(_ adUnitId: String?) {
         guard let id = adUnitId ?? selectedAdUnitId else { return }
 
+        if selectedAdUnitId == id { selectedAdUnitId = nil }
+
         let ad = instances.removeValue(forKey: id)
         ad?.delegate = nil
         ad?.destroy()
@@ -281,26 +298,56 @@ class RNWortiseRewarded: RCTEventEmitter {
         requestParameters.removeValue(forKey: id)
     }
 
-    private func sendAdEvent(_ ad: WARewardedAd, name: String, data: Any? = nil) {
-        guard let id = instances.first(where: { $0.value === ad })?.key else { return }
+    private func destroyOwnedPreloads() {
+        for id in ownedPreloads {
+            _ = WARewardedAdPreloader.destroy(adUnitId: id)
+        }
+
+        ownedPreloads.removeAll()
+        preloadParameters.removeAll()
+    }
+
+    private func emitAdEvent(_ ad: WARewardedAd, name: String, data: Any? = nil) {
+        guard !dispatcher.isInvalidated,
+              let id = instances.first(where: { $0.value === ad })?.key else { return }
 
         sendEvent(withName: name, body: ["adUnitId": id, "data": data ?? NSNull()])
     }
 
+    private func sendAdEvent(_ ad: WARewardedAd, name: String, data: Any? = nil) {
+        dispatcher.dispatch { [weak self] in
+            self?.emitAdEvent(ad, name: name, data: data)
+        }
+    }
+
+    private func sendPreloadEvent(_ name: String, adUnitId: String, body: Any) {
+        dispatcher.dispatch { [weak self] in
+
+            guard let self = self, self.ownedPreloads.contains(adUnitId),
+                  !self.dispatcher.isInvalidated else { return }
+
+            self.sendEvent(withName: name, body: body)
+        }
+    }
+
+    private func invalidateEventEmitter() {
+        super.invalidate()
+    }
+
     override func invalidate() {
-        DispatchQueue.main.async { [self] in
+        dispatcher.invalidate { [self] in
+
             for id in Array(instances.keys) {
                 destroyAd(id)
             }
 
-            WARewardedAdPreloader.destroyAll()
-            preloadParameters.removeAll()
+            destroyOwnedPreloads()
             requestParameters.removeAll()
             reloadOnDismissed.removeAll()
             selectedAdUnitId = nil
-        }
 
-        super.invalidate()
+            invalidateEventEmitter()
+        }
     }
 }
 
@@ -321,12 +368,17 @@ extension RNWortiseRewarded: WARewardedDelegate {
     }
 
     func didDismiss(rewardedAd: WARewardedAd) {
-        sendAdEvent(rewardedAd, name: RNWortiseRewarded.EVENT_DISMISSED)
+        dispatcher.dispatch { [weak self] in
 
-        guard let id = instances.first(where: { $0.value === rewardedAd })?.key,
-              reloadOnDismissed.contains(id) else { return }
+            guard let self = self else { return }
 
-        rewardedAd.loadAd(parameters: requestParameters[id])
+            self.emitAdEvent(rewardedAd, name: RNWortiseRewarded.EVENT_DISMISSED)
+
+            guard let id = self.instances.first(where: { $0.value === rewardedAd })?.key,
+                  self.reloadOnDismissed.contains(id) else { return }
+
+            rewardedAd.loadAd(parameters: self.requestParameters[id])
+        }
     }
 
     func didFailToLoad(rewardedAd: WARewardedAd, error: WAAdError) {
@@ -361,7 +413,7 @@ extension RNWortiseRewarded: WARewardedDelegate {
 extension RNWortiseRewarded: WAPreloadDelegate {
 
     func didExhaustAds(adUnitId: String) {
-        sendEvent(withName: RNWortiseRewarded.EVENT_ADS_EXHAUSTED, body: ["adUnitId": adUnitId])
+        sendPreloadEvent(RNWortiseRewarded.EVENT_ADS_EXHAUSTED, adUnitId: adUnitId, body: ["adUnitId": adUnitId])
     }
 
     func didFailToPreloadAd(adUnitId: String, error: WAAdError) {
@@ -369,10 +421,10 @@ extension RNWortiseRewarded: WAPreloadDelegate {
 
         body["adUnitId"] = adUnitId
 
-        sendEvent(withName: RNWortiseRewarded.EVENT_FAILED_TO_PRELOAD, body: body)
+        sendPreloadEvent(RNWortiseRewarded.EVENT_FAILED_TO_PRELOAD, adUnitId: adUnitId, body: body)
     }
 
     func didPreloadAd(adUnitId: String) {
-        sendEvent(withName: RNWortiseRewarded.EVENT_AD_PRELOADED, body: ["adUnitId": adUnitId])
+        sendPreloadEvent(RNWortiseRewarded.EVENT_AD_PRELOADED, adUnitId: adUnitId, body: ["adUnitId": adUnitId])
     }
 }

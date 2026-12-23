@@ -133,9 +133,13 @@ gameAd.destroy();
 
 `RNWortiseAppOpen.createForAdUnit()` accepts `autoRefresh` and `autoReload`. Their defaults are `true` and `false`, respectively. All three formats expose `isDestroyed`, which resolves to `true` when there is no active native ad for that unit.
 
+`showAd()` returns whether the presentation operation was requested. Use the shown or impression event to confirm presentation or an impression. App Open's `tryToShowAd()` can request a load when no ad is available, and its return value does not confirm presentation.
+
 Handles created for the same format and `adUnitId` share the native ad and configuration. Destroying one handle's ad affects the other handles for that unit. Call `createForAdUnit()` again to create an ad after destroying it, and remove event subscriptions when they are no longer needed.
 
-Preloaders remain available on each fullscreen module. After starting a preloader, call `handle.pollAd()` to replace that unit's current ad with a preloaded ad. It resolves to `false` if the pool is empty. The replacement preserves that unit's auto-refresh, auto-reload and reload-on-dismiss settings.
+Preloaders remain available on each fullscreen module. After starting a preloader, call `handle.pollAd()` to replace that unit's current ad with a preloaded ad. It resolves to `false` if the pool is empty or the unit's ad is showing. The replacement preserves that unit's auto-refresh, auto-reload and reload-on-dismiss settings.
+
+On Android and iOS, the module tracks the pools it starts for `destroyPreload()` and `destroyAllPreloads()`. Native pools are identified by ad unit ID.
 
 The existing module methods remain available. `setAdUnitId()` releases the previous module ad when selecting a new unit. Ads created through `createForAdUnit()` remain available until explicitly destroyed, including when the module selects the same unit. Module-level ad listeners follow the selected unit. Module-level preload listeners receive events for every unit.
 
