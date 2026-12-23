@@ -12,6 +12,7 @@
 * Ad preloaders for interstitial, rewarded and app open ads: `startPreload()` with `bufferSize` and `requestParameters` options, `pollAd()`, `isAdAvailable()`, `getNumAdsAvailable()`, `destroyPreload()` and `destroyAllPreloads()` on each fullscreen module, with preloaded, failed to preload and exhausted events
 * The Expo config plugin adds the CocoaPods sources that WortiseSDK needs to the Podfile
 * Migrated to the Google Mobile Ads Next-gen SDK on Android. It cannot be used in the same app as `play-services-ads`: exclude `play-services-ads` and `play-services-ads-lite` from any other dependency that brings them
+* Android: native ad views lay out the views added after rendering, such as the AdChoices icon of Google ads
 
 ## 1.8.1
 
