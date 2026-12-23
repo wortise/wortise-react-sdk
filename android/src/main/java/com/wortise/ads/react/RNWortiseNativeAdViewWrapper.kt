@@ -18,7 +18,6 @@ class RNWortiseNativeAdViewWrapper(context: Context) : FrameLayout(context) {
         }
 
 
-    // React Native ignores layout requests from native children, and the ad views add some after rendering (e.g. AdChoices)
     private fun layoutChildren() {
         if (!isLayoutRequested) return
 
