@@ -1,6 +1,6 @@
-import { EmitterSubscription, NativeEventEmitter, NativeModules } from 'react-native';
+import { NativeEventEmitter, NativeModules } from 'react-native';
+import { createFullscreenAd, WortiseReloadableAdOptions } from './WortiseFullscreenAd';
 import { WortisePreloadOptions } from './WortisePreloadOptions';
-import { WortiseRequestParameters } from './WortiseRequestParameters';
 import { WortiseRevenueData } from './WortiseRevenueData';
 
 const { RNWortiseInterstitial } = NativeModules;
@@ -24,79 +24,88 @@ type InterstitialEventMap = {
 
 export type InterstitialEvent = keyof InterstitialEventMap;
 
-export default {
-  get cooldownRemainingMs() {
-    return RNWortiseInterstitial.cooldownRemainingMs();
-  },
+let selectedAdUnitId: string | null = null;
+let selectionVersion = 0;
 
-  get isAvailable() {
-    return RNWortiseInterstitial.isAvailable();
-  },
+function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions = {}) {
+  RNWortiseInterstitial.createAd(adUnitId);
 
-  get isInCooldown() {
-    return RNWortiseInterstitial.isInCooldown();
-  },
+  if (options.autoRefresh !== undefined) {
+    RNWortiseInterstitial.setAutoRefresh(adUnitId, options.autoRefresh);
+  }
 
-  get isShowing() {
-    return RNWortiseInterstitial.isShowing();
-  },
+  if (options.reloadOnDismissed !== undefined) {
+    RNWortiseInterstitial.setReloadOnDismissed(adUnitId, options.reloadOnDismissed);
+  }
 
-  addEventListener<K extends InterstitialEvent>(
-    eventType: K,
-    handler: (event: InterstitialEventMap[K]) => void,
-  ): EmitterSubscription {
-    return emitter.addListener(eventType, event => handler(event as InterstitialEventMap[K]));
-  },
+  return Object.assign(
+    createFullscreenAd<InterstitialEventMap>(RNWortiseInterstitial, emitter, () => adUnitId),
+    {
+      adUnitId,
 
-  destroy() {
-    RNWortiseInterstitial.destroy();
-  },
+      pollAd(): Promise<boolean> {
+        return RNWortiseInterstitial.pollAd(adUnitId);
+      },
 
-  destroyAllPreloads() {
-    RNWortiseInterstitial.destroyAllPreloads();
-  },
+      setReloadOnDismissed(enabled: boolean): void {
+        RNWortiseInterstitial.setReloadOnDismissed(adUnitId, enabled);
+      },
+    },
+  );
+}
 
-  destroyPreload(adUnitId: string): Promise<boolean> {
-    return RNWortiseInterstitial.destroyPreload(adUnitId);
-  },
+export type WortiseInterstitialAd = ReturnType<typeof createForAdUnit>;
 
-  getNumAdsAvailable(adUnitId: string): Promise<number> {
-    return RNWortiseInterstitial.getNumAdsAvailable(adUnitId);
-  },
+export default Object.assign(
+  createFullscreenAd<InterstitialEventMap>(
+    RNWortiseInterstitial,
+    emitter,
+    () => selectedAdUnitId,
+    true,
+  ),
+  {
+    createForAdUnit,
 
-  async isAdAvailable(adUnitId: string): Promise<boolean> {
-    return (await RNWortiseInterstitial.getNumAdsAvailable(adUnitId)) > 0;
-  },
+    destroyAllPreloads(): void {
+      RNWortiseInterstitial.destroyAllPreloads();
+    },
 
-  loadAd(requestParameters?: WortiseRequestParameters) {
-    RNWortiseInterstitial.loadAd(requestParameters ?? {});
-  },
+    destroyPreload(adUnitId: string): Promise<boolean> {
+      return RNWortiseInterstitial.destroyPreload(adUnitId);
+    },
 
-  pollAd(adUnitId: string): Promise<boolean> {
-    return RNWortiseInterstitial.pollAd(adUnitId);
-  },
+    getNumAdsAvailable(adUnitId: string): Promise<number> {
+      return RNWortiseInterstitial.getNumAdsAvailable(adUnitId);
+    },
 
-  reloadAd(requestParameters?: WortiseRequestParameters) {
-    RNWortiseInterstitial.reloadAd(requestParameters ?? {});
-  },
+    async isAdAvailable(adUnitId: string): Promise<boolean> {
+      return (await RNWortiseInterstitial.getNumAdsAvailable(adUnitId)) > 0;
+    },
 
-  removeAllListeners(eventType: InterstitialEvent) {
-    emitter.removeAllListeners(eventType);
-  },
+    async pollAd(adUnitId: string): Promise<boolean> {
+      const version = ++selectionVersion;
+      const polled: boolean = await RNWortiseInterstitial.pollAd(adUnitId);
 
-  setAdUnitId(adUnitId: string) {
-    RNWortiseInterstitial.setAdUnitId(adUnitId);
-  },
+      if (polled && version === selectionVersion) {
+        selectedAdUnitId = adUnitId;
+        RNWortiseInterstitial.setAdUnitId(adUnitId);
+      }
 
-  setAutoRefresh(autoRefresh: boolean) {
-    RNWortiseInterstitial.setAutoRefresh(autoRefresh);
-  },
+      return polled;
+    },
 
-  showAd() {
-    return RNWortiseInterstitial.showAd();
-  },
+    setAdUnitId(adUnitId: string): void {
+      selectionVersion++;
+      selectedAdUnitId = adUnitId;
+      RNWortiseInterstitial.setAdUnitId(adUnitId);
+    },
 
-  startPreload(adUnitId: string, options?: WortisePreloadOptions): Promise<boolean> {
-    return RNWortiseInterstitial.startPreload(adUnitId, options ?? {});
+    setReloadOnDismissed(enabled: boolean): void {
+      RNWortiseInterstitial.setReloadOnDismissed(selectedAdUnitId, enabled);
+    },
+
+    startPreload(adUnitId: string, options?: WortisePreloadOptions): Promise<boolean> {
+      return RNWortiseInterstitial.startPreload(adUnitId, options ?? {});
+    },
   },
-};
+);

@@ -1,6 +1,5 @@
 package com.wortise.ads.react
 
-import android.app.Activity
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
@@ -8,9 +7,11 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.wortise.ads.AdError
+import com.wortise.ads.RequestParameters
 import com.wortise.ads.RevenueData
 import com.wortise.ads.preload.PreloadListener
 import com.wortise.ads.react.extensions.toPreloadConfiguration
@@ -45,7 +46,15 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
     }
   }
 
-  private var rewardedAd: RewardedAd? = null
+  private val instances = mutableMapOf<String, RewardedAd>()
+
+  private val preloadParameters = mutableMapOf<String, RequestParameters>()
+
+  private val reloadOnDismissed = mutableSetOf<String>()
+
+  private val requestParameters = mutableMapOf<String, RequestParameters>()
+
+  private var selectedAdUnitId: String? = null
 
 
   init {
@@ -59,74 +68,129 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   fun addListener(eventName: String) {}
 
   @ReactMethod
-  fun cooldownRemainingMs(promise: Promise) {
-    promise.resolve(rewardedAd?.cooldownRemainingMs?.toDouble() ?: 0.0)
+  fun cooldownRemainingMs(adUnitId: String?, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      promise.resolve(getAd(adUnitId)?.cooldownRemainingMs?.toDouble() ?: 0.0)
+    }
   }
 
   @ReactMethod
-  fun destroy() {
-    rewardedAd?.destroy()
-    rewardedAd = null
+  fun createAd(adUnitId: String) {
+    UiThreadUtil.runOnUiThread {
+      getOrCreateAd(adUnitId)
+    }
+  }
+
+  @ReactMethod
+  fun destroy(adUnitId: String?) {
+    UiThreadUtil.runOnUiThread { destroyAd(adUnitId) }
   }
 
   @ReactMethod
   fun destroyAllPreloads() {
-    RewardedAdPreloader.destroyAll()
+    UiThreadUtil.runOnUiThread {
+      RewardedAdPreloader.destroyAll()
+      preloadParameters.clear()
+    }
   }
 
   @ReactMethod
   fun destroyPreload(adUnitId: String, promise: Promise) {
-    promise.resolve(RewardedAdPreloader.destroy(adUnitId))
+    UiThreadUtil.runOnUiThread {
+      val destroyed = RewardedAdPreloader.destroy(adUnitId)
+
+      if (destroyed) preloadParameters.remove(adUnitId)
+
+      promise.resolve(destroyed)
+    }
   }
 
   @ReactMethod
   fun getNumAdsAvailable(adUnitId: String, promise: Promise) {
-    promise.resolve(RewardedAdPreloader.getNumAdsAvailable(adUnitId))
+    UiThreadUtil.runOnUiThread {
+      promise.resolve(RewardedAdPreloader.getNumAdsAvailable(adUnitId))
+    }
   }
 
   @ReactMethod
-  fun isAvailable(promise: Promise) {
-    promise.resolve(rewardedAd?.isAvailable == true)
+  fun isAvailable(adUnitId: String?, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      promise.resolve(getAd(adUnitId)?.isAvailable == true)
+    }
   }
 
   @ReactMethod
-  fun isInCooldown(promise: Promise) {
-    promise.resolve(rewardedAd?.isInCooldown == true)
+  fun isDestroyed(adUnitId: String?, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      promise.resolve(getAd(adUnitId)?.isDestroyed ?: true)
+    }
   }
 
   @ReactMethod
-  fun isShowing(promise: Promise) {
-    promise.resolve(rewardedAd?.isShowing == true)
+  fun isInCooldown(adUnitId: String?, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      promise.resolve(getAd(adUnitId)?.isInCooldown == true)
+    }
   }
 
   @ReactMethod
-  fun loadAd(requestParameters: ReadableMap?) {
-    val parameters = requestParameters.toRequestParameters()
+  fun isShowing(adUnitId: String?, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      promise.resolve(getAd(adUnitId)?.isShowing == true)
+    }
+  }
 
-    rewardedAd?.loadAd(parameters)
+  @ReactMethod
+  fun loadAd(adUnitId: String?, requestParameters: ReadableMap?) {
+    UiThreadUtil.runOnUiThread {
+      val id = adUnitId ?: selectedAdUnitId ?: return@runOnUiThread
+
+      val ad = instances[id] ?: return@runOnUiThread
+
+      val parameters = requestParameters.toRequestParameters()
+
+      this.requestParameters[id] = parameters
+
+      ad.loadAd(parameters)
+    }
   }
 
   @ReactMethod
   fun pollAd(adUnitId: String, promise: Promise) {
-    val ad = RewardedAdPreloader.pollAd(adUnitId) ?: run {
-      promise.resolve(false)
-      return
+    UiThreadUtil.runOnUiThread {
+      val ad = RewardedAdPreloader.pollAd(adUnitId) ?: run {
+        promise.resolve(false)
+        return@runOnUiThread
+      }
+
+      val previous = instances.remove(adUnitId)
+
+      ad.autoRefresh = previous?.autoRefresh ?: true
+      requestParameters[adUnitId] = preloadParameters[adUnitId] ?: RequestParameters()
+
+      previous?.listener = null
+      previous?.destroy()
+
+      ad.listener = this
+      instances[adUnitId] = ad
+
+      promise.resolve(true)
     }
-
-    destroy()
-
-    rewardedAd = ad.also {
-      it.listener = this
-    }
-
-    promise.resolve(true)
   }
 
   @ReactMethod
-  fun reloadAd(requestParameters: ReadableMap?) {
-    val parameters = requestParameters.toRequestParameters()
+  fun reloadAd(adUnitId: String?, requestParameters: ReadableMap?) {
+    UiThreadUtil.runOnUiThread {
+      val id = adUnitId ?: selectedAdUnitId ?: return@runOnUiThread
 
-    rewardedAd?.reloadAd(parameters)
+      val ad = instances[id] ?: return@runOnUiThread
+
+      val parameters = requestParameters.toRequestParameters()
+
+      this.requestParameters[id] = parameters
+
+      ad.reloadAd(parameters)
+    }
   }
 
   @ReactMethod
@@ -134,44 +198,64 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
 
   @ReactMethod
   fun setAdUnitId(adUnitId: String) {
-    destroy()
+    UiThreadUtil.runOnUiThread {
+      selectedAdUnitId = adUnitId
 
-    rewardedAd = RewardedAd(reactApplicationContext.currentActivity ?: reactApplicationContext, adUnitId).also {
-      it.listener = this
+      getOrCreateAd(adUnitId)
     }
   }
 
   @ReactMethod
-  fun setAutoRefresh(autoRefresh: Boolean) {
-    rewardedAd?.autoRefresh = autoRefresh
+  fun setAutoRefresh(adUnitId: String?, autoRefresh: Boolean) {
+    UiThreadUtil.runOnUiThread {
+      getAd(adUnitId)?.autoRefresh = autoRefresh
+    }
   }
 
   @ReactMethod
-  fun showAd(promise: Promise) {
-    val rewardedAd = rewardedAd
+  fun setReloadOnDismissed(adUnitId: String?, enabled: Boolean) {
+    UiThreadUtil.runOnUiThread {
+      val id = adUnitId ?: selectedAdUnitId ?: return@runOnUiThread
 
-    if (rewardedAd == null) {
-      promise.resolve(false)
-      return
+      if (enabled) reloadOnDismissed.add(id) else reloadOnDismissed.remove(id)
     }
+  }
 
-    val currentActivity = reactApplicationContext.currentActivity
+  @ReactMethod
+  fun showAd(adUnitId: String?, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      val rewardedAd = getAd(adUnitId)
 
-    currentActivity?.let(rewardedAd::showAd) ?: rewardedAd.showAd()
+      if (rewardedAd == null) {
+        promise.resolve(false)
+        return@runOnUiThread
+      }
 
-    promise.resolve(true)
+      val currentActivity = reactApplicationContext.currentActivity
+
+      currentActivity?.let(rewardedAd::showAd) ?: rewardedAd.showAd()
+
+      promise.resolve(true)
+    }
   }
 
   @ReactMethod
   fun startPreload(adUnitId: String, options: ReadableMap?, promise: Promise) {
-    val started = RewardedAdPreloader.start(
-      context       = reactApplicationContext,
-      adUnitId      = adUnitId,
-      configuration = options.toPreloadConfiguration(),
-      listener      = preloadListener
-    )
+    UiThreadUtil.runOnUiThread {
+      val configuration = options.toPreloadConfiguration()
+      val started = RewardedAdPreloader.start(
+        context       = reactApplicationContext,
+        adUnitId      = adUnitId,
+        configuration = configuration,
+        listener      = preloadListener
+      )
 
-    promise.resolve(started)
+      if (started) {
+        preloadParameters[adUnitId] = configuration.parameters ?: RequestParameters()
+      }
+
+      promise.resolve(started)
+    }
   }
 
 
@@ -179,13 +263,64 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
     it.putString("adUnitId", adUnitId)
   }
 
+  private fun destroyAd(adUnitId: String?) {
+    val id = adUnitId ?: selectedAdUnitId ?: return
+
+    instances.remove(id)?.also {
+      it.listener = null
+      it.destroy()
+    }
+
+    reloadOnDismissed.remove(id)
+    requestParameters.remove(id)
+  }
+
+  private fun getAd(adUnitId: String?): RewardedAd? {
+    val id = adUnitId ?: selectedAdUnitId ?: return null
+
+    return instances[id]
+  }
+
+  private fun getOrCreateAd(adUnitId: String): RewardedAd {
+    return instances.getOrPut(adUnitId) {
+      RewardedAd(reactApplicationContext.currentActivity ?: reactApplicationContext, adUnitId).also {
+        it.listener = this
+      }
+    }
+  }
+
+  private fun sendAdEvent(ad: RewardedAd, eventName: String, data: WritableMap? = null) {
+    val id = instances.entries.firstOrNull { it.value === ad }?.key ?: return
+
+    val params = adUnitIdMap(id).also { it.putMap("data", data) }
+
+    sendEvent(eventName, params)
+  }
+
   private fun sendEvent(eventName: String, params: WritableMap? = null) {
     eventEmitter.emit(eventName, params)
   }
 
-
   override fun onHostDestroy() {
-    destroy()
+    UiThreadUtil.runOnUiThread {
+      instances.keys.toList().forEach { destroyAd(it) }
+    }
+  }
+
+  override fun invalidate() {
+    UiThreadUtil.runOnUiThread {
+      instances.keys.toList().forEach { destroyAd(it) }
+
+      RewardedAdPreloader.destroyAll()
+      preloadParameters.clear()
+      requestParameters.clear()
+      reloadOnDismissed.clear()
+      selectedAdUnitId = null
+    }
+
+    reactApplicationContext.removeLifecycleEventListener(this)
+
+    super.invalidate()
   }
 
   override fun onHostPause() {}
@@ -193,7 +328,7 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   override fun onHostResume() {}
 
   override fun onRewardedClicked(ad: RewardedAd) {
-    sendEvent(EVENT_CLICKED)
+    sendAdEvent(ad, EVENT_CLICKED)
   }
 
   override fun onRewardedCompleted(ad: RewardedAd, reward: Reward) {
@@ -203,39 +338,45 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
     event.putString ("label",   reward.label)
     event.putBoolean("success", reward.success)
 
-    sendEvent(EVENT_COMPLETED, event)
+    sendAdEvent(ad, EVENT_COMPLETED, event)
   }
 
   override fun onRewardedDismissed(ad: RewardedAd) {
-    sendEvent(EVENT_DISMISSED)
+    sendAdEvent(ad, EVENT_DISMISSED)
+
+    val id = instances.entries.firstOrNull { it.value === ad }?.key ?: return
+
+    if (id in reloadOnDismissed) {
+      ad.loadAd(requestParameters[id])
+    }
   }
 
   override fun onRewardedFailedToLoad(ad: RewardedAd, error: AdError) {
-    sendEvent(EVENT_FAILED_TO_LOAD, error.toWritableMap())
+    sendAdEvent(ad, EVENT_FAILED_TO_LOAD, error.toWritableMap())
   }
 
   override fun onRewardedFailedToShow(ad: RewardedAd, error: AdError) {
-    sendEvent(EVENT_FAILED_TO_SHOW, error.toWritableMap())
+    sendAdEvent(ad, EVENT_FAILED_TO_SHOW, error.toWritableMap())
   }
 
   override fun onRewardedImpression(ad: RewardedAd) {
-    sendEvent(EVENT_IMPRESSION)
+    sendAdEvent(ad, EVENT_IMPRESSION)
   }
 
   override fun onRewardedLoaded(ad: RewardedAd) {
-    sendEvent(EVENT_LOADED)
+    sendAdEvent(ad, EVENT_LOADED)
   }
 
   override fun onRewardedRefreshed(ad: RewardedAd) {
-    sendEvent(EVENT_REFRESHED)
+    sendAdEvent(ad, EVENT_REFRESHED)
   }
 
   override fun onRewardedRevenuePaid(ad: RewardedAd, data: RevenueData) {
-    sendEvent(EVENT_REVENUE_PAID, data.toWritableMap())
+    sendAdEvent(ad, EVENT_REVENUE_PAID, data.toWritableMap())
   }
 
   override fun onRewardedShown(ad: RewardedAd) {
-    sendEvent(EVENT_SHOWN)
+    sendAdEvent(ad, EVENT_SHOWN)
   }
 
 

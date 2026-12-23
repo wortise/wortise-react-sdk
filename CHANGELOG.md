@@ -1,5 +1,8 @@
 ## Unreleased
 
+* Fullscreen modules support multiple ad units through `createForAdUnit()`, with separate state and event listeners per ad unit
+* Added `isDestroyed` to app open, interstitial and rewarded ads
+* Added `reloadOnDismissed` for interstitial and rewarded ads, reusing the last request parameters when loading the next ad
 * Wortise Android SDK updated to version 1.8.2-beta01
 * Wortise iOS SDK updated to version 1.8.2-beta.1
 * Android: requires Android Gradle Plugin 8.9.1+, compileSdk 36 and minSdk 24

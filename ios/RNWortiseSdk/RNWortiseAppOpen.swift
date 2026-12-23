@@ -19,7 +19,9 @@ class RNWortiseAppOpen: RCTEventEmitter {
     fileprivate static let EVENT_SHOWN             = "onAppOpenShown"
 
 
-    fileprivate var appOpenAd: WAAppOpenAd?
+    private var instances: [String: WAAppOpenAd] = [:]
+
+    private var selectedAdUnitId: String?
 
 
     override static func requiresMainQueueSetup() -> Bool {
@@ -43,20 +45,26 @@ class RNWortiseAppOpen: RCTEventEmitter {
             RNWortiseAppOpen.EVENT_SHOWN
         ]
     }
-    
 
-    @objc(cooldownRemainingMs:reject:)
-    func cooldownRemainingMs(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+
+    @objc(cooldownRemainingMs:resolve:reject:)
+    func cooldownRemainingMs(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         DispatchQueue.main.async { [weak self] in
-            resolve(Int((self?.appOpenAd?.cooldownRemaining ?? 0) * 1000))
+            resolve(Int((self?.getAd(adUnitId)?.cooldownRemaining ?? 0) * 1000))
         }
     }
 
-    @objc
-    func destroy() {
+    @objc(createAd:)
+    func createAd(_ adUnitId: String) {
         DispatchQueue.main.async { [weak self] in
-            self?.appOpenAd?.destroy()
-            self?.appOpenAd = nil
+            _ = self?.getOrCreateAd(adUnitId)
+        }
+    }
+
+    @objc(destroy:)
+    func destroy(_ adUnitId: String?) {
+        DispatchQueue.main.async { [weak self] in
+            self?.destroyAd(adUnitId)
         }
     }
 
@@ -81,34 +89,44 @@ class RNWortiseAppOpen: RCTEventEmitter {
         }
     }
 
-    @objc(isAvailable:reject:)
-    func isAvailable(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+    @objc(isAvailable:resolve:reject:)
+    func isAvailable(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         DispatchQueue.main.async { [weak self] in
-            resolve(self?.appOpenAd?.isAvailable ?? false)
+            resolve(self?.getAd(adUnitId)?.isAvailable ?? false)
         }
     }
 
-    @objc(isInCooldown:reject:)
-    func isInCooldown(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+    @objc(isDestroyed:resolve:reject:)
+    func isDestroyed(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         DispatchQueue.main.async { [weak self] in
-            resolve(self?.appOpenAd?.isInCooldown ?? false)
+            resolve(self?.getAd(adUnitId)?.isDestroyed ?? true)
         }
     }
 
-    @objc(isShowing:reject:)
-    func isShowing(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+    @objc(isInCooldown:resolve:reject:)
+    func isInCooldown(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         DispatchQueue.main.async { [weak self] in
-            resolve(self?.appOpenAd?.isShowing ?? false)
+            resolve(self?.getAd(adUnitId)?.isInCooldown ?? false)
         }
     }
 
-    @objc(loadAd:)
-    func loadAd(_ requestParameters: NSDictionary?) {
+    @objc(isShowing:resolve:reject:)
+    func isShowing(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         DispatchQueue.main.async { [weak self] in
+            resolve(self?.getAd(adUnitId)?.isShowing ?? false)
+        }
+    }
+
+    @objc(loadAd:requestParameters:)
+    func loadAd(_ adUnitId: String?, requestParameters: NSDictionary?) {
+        DispatchQueue.main.async { [weak self] in
+
+            guard let self = self, let id = adUnitId ?? self.selectedAdUnitId,
+                  let ad = self.instances[id] else { return }
 
             let parameters = WARequestParameters.from(requestParameters)
 
-            self?.appOpenAd?.loadAd(parameters: parameters)
+            ad.loadAd(parameters: parameters)
         }
     }
 
@@ -121,22 +139,31 @@ class RNWortiseAppOpen: RCTEventEmitter {
                 return
             }
 
-            self.appOpenAd?.destroy()
+            let previous = self.instances.removeValue(forKey: adUnitId)
 
-            self.appOpenAd = ad
-            self.appOpenAd?.delegate = self
+            ad.autoRefresh = previous?.autoRefresh ?? true
+            ad.autoReload = previous?.autoReload ?? false
+
+            previous?.delegate = nil
+            previous?.destroy()
+
+            ad.delegate = self
+            self.instances[adUnitId] = ad
 
             resolve(true)
         }
     }
 
-    @objc(reloadAd:)
-    func reloadAd(_ requestParameters: NSDictionary?) {
+    @objc(reloadAd:requestParameters:)
+    func reloadAd(_ adUnitId: String?, requestParameters: NSDictionary?) {
         DispatchQueue.main.async { [weak self] in
+
+            guard let self = self, let id = adUnitId ?? self.selectedAdUnitId,
+                  let ad = self.instances[id] else { return }
 
             let parameters = WARequestParameters.from(requestParameters)
 
-            self?.appOpenAd?.reloadAd(parameters: parameters)
+            ad.reloadAd(parameters: parameters)
         }
     }
 
@@ -148,32 +175,31 @@ class RNWortiseAppOpen: RCTEventEmitter {
                 return
             }
 
-            self.appOpenAd?.destroy()
+            self.selectedAdUnitId = adUnitId
 
-            self.appOpenAd = WAAppOpenAd(adUnitId: adUnitId)
-            self.appOpenAd?.delegate = self
+            _ = self.getOrCreateAd(adUnitId)
         }
     }
 
-    @objc(setAutoRefresh:)
-    func setAutoRefresh(_ autoRefresh: Bool) {
+    @objc(setAutoRefresh:autoRefresh:)
+    func setAutoRefresh(_ adUnitId: String?, autoRefresh: Bool) {
         DispatchQueue.main.async { [weak self] in
-            self?.appOpenAd?.autoRefresh = autoRefresh
+            self?.getAd(adUnitId)?.autoRefresh = autoRefresh
         }
     }
 
-    @objc(setAutoReload:)
-    func setAutoReload(_ autoReload: Bool) {
+    @objc(setAutoReload:autoReload:)
+    func setAutoReload(_ adUnitId: String?, autoReload: Bool) {
         DispatchQueue.main.async { [weak self] in
-            self?.appOpenAd?.autoReload = autoReload
+            self?.getAd(adUnitId)?.autoReload = autoReload
         }
     }
 
-    @objc(showAd:reject:)
-    func showAd(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+    @objc(showAd:resolve:reject:)
+    func showAd(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         DispatchQueue.main.async { [weak self] in
 
-            guard let appOpenAd = self?.appOpenAd,
+            guard let appOpenAd = self?.getAd(adUnitId),
                   let controller = RCTPresentedViewController() else {
                 resolve(false)
                 return
@@ -199,11 +225,11 @@ class RNWortiseAppOpen: RCTEventEmitter {
         }
     }
 
-    @objc(tryToShowAd:reject:)
-    func tryToShowAd(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
+    @objc(tryToShowAd:resolve:reject:)
+    func tryToShowAd(_ adUnitId: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
         DispatchQueue.main.async { [weak self] in
 
-            guard let appOpenAd = self?.appOpenAd,
+            guard let appOpenAd = self?.getAd(adUnitId),
                   let controller = RCTPresentedViewController() else {
                 resolve(false)
                 return
@@ -214,44 +240,87 @@ class RNWortiseAppOpen: RCTEventEmitter {
             resolve(true)
         }
     }
+
+    private func getAd(_ adUnitId: String?) -> WAAppOpenAd? {
+        guard let id = adUnitId ?? selectedAdUnitId else { return nil }
+
+        return instances[id]
+    }
+
+    private func getOrCreateAd(_ adUnitId: String) -> WAAppOpenAd {
+        if let ad = instances[adUnitId] { return ad }
+
+        let ad = WAAppOpenAd(adUnitId: adUnitId)
+        ad.delegate = self
+        instances[adUnitId] = ad
+
+        return ad
+    }
+
+    private func destroyAd(_ adUnitId: String?) {
+        guard let id = adUnitId ?? selectedAdUnitId else { return }
+
+        let ad = instances.removeValue(forKey: id)
+        ad?.delegate = nil
+        ad?.destroy()
+    }
+
+    private func sendAdEvent(_ ad: WAAppOpenAd, name: String, data: Any? = nil) {
+        guard let id = instances.first(where: { $0.value === ad })?.key else { return }
+
+        sendEvent(withName: name, body: ["adUnitId": id, "data": data ?? NSNull()])
+    }
+
+    override func invalidate() {
+        DispatchQueue.main.async { [self] in
+            for id in Array(instances.keys) {
+                destroyAd(id)
+            }
+
+            WAAppOpenAdPreloader.destroyAll()
+            selectedAdUnitId = nil
+        }
+
+        super.invalidate()
+    }
 }
 
 extension RNWortiseAppOpen: WAAppOpenDelegate {
-  
+
     func didClick(appOpenAd: WAAppOpenAd) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_CLICKED, body: nil)
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_CLICKED)
     }
 
     func didDismiss(appOpenAd: WAAppOpenAd) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_DISMISSED, body: nil)
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_DISMISSED)
     }
 
     func didFailToLoad(appOpenAd: WAAppOpenAd, error: WAAdError) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_FAILED_TO_LOAD, body: error.toMap())
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_FAILED_TO_LOAD, data: error.toMap())
     }
 
     func didFailToShow(appOpenAd: WAAppOpenAd, error: WAAdError) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_FAILED_TO_SHOW, body: error.toMap())
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_FAILED_TO_SHOW, data: error.toMap())
     }
 
     func didImpress(appOpenAd: WAAppOpenAd) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_IMPRESSION, body: nil)
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_IMPRESSION)
     }
 
     func didLoad(appOpenAd: WAAppOpenAd) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_LOADED, body: nil)
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_LOADED)
     }
 
     func didPayRevenue(appOpenAd: WAAppOpenAd, data: WARevenueData) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_REVENUE_PAID, body: data.toMap())
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_REVENUE_PAID, data: data.toMap())
     }
 
     func didRefresh(appOpenAd: WAAppOpenAd) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_REFRESHED, body: nil)
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_REFRESHED)
     }
 
     func didShow(appOpenAd: WAAppOpenAd) {
-        sendEvent(withName: RNWortiseAppOpen.EVENT_SHOWN, body: nil)
+        sendAdEvent(appOpenAd, name: RNWortiseAppOpen.EVENT_SHOWN)
     }
 }
 

@@ -98,6 +98,47 @@ cd ios && pod install --repo-update
 
 For more details, see the [Wortise React Native integration guide](https://docs.wortise.com/react-native/sdk-integration/).
 
+## Fullscreen ads
+
+Use `createForAdUnit()` to work with multiple interstitial, rewarded or app open ad units. Each handle operates on its own ad unit and receives events for that unit.
+
+```ts
+import { RNWortiseInterstitial } from '@wortise/react-native-sdk';
+
+const homeAd = RNWortiseInterstitial.createForAdUnit('HOME_AD_UNIT_ID', {
+  autoRefresh: true,
+  reloadOnDismissed: true,
+});
+const gameAd = RNWortiseInterstitial.createForAdUnit('GAME_AD_UNIT_ID');
+
+const subscription = homeAd.addEventListener('onInterstitialLoaded', () => {
+  console.log('Home interstitial loaded');
+});
+
+homeAd.loadAd({ agent: 'home' });
+gameAd.loadAd();
+
+if (await homeAd.isAvailable) {
+  await homeAd.showAd();
+}
+
+// Release the ad and its event subscription when this placement is no longer needed.
+subscription.remove();
+homeAd.destroy();
+console.log(await homeAd.isDestroyed); // true
+gameAd.destroy();
+```
+
+`RNWortiseRewarded.createForAdUnit()` accepts the same options. `reloadOnDismissed` defaults to `false` and can be changed with `setReloadOnDismissed()`. When enabled, dismissing an ad loads the next one with the most recent load or reload parameters. For a polled ad, it uses the preloader's request parameters.
+
+`RNWortiseAppOpen.createForAdUnit()` accepts `autoRefresh` and `autoReload`. Their defaults are `true` and `false`, respectively. All three formats expose `isDestroyed`, which resolves to `true` when there is no active native ad for that unit.
+
+Handles created for the same format and `adUnitId` share the native ad and configuration. Destroying one handle's ad affects the other handles for that unit. Call `createForAdUnit()` again to create an ad after destroying it, and remove event subscriptions when they are no longer needed.
+
+Preloaders remain available on each fullscreen module. After starting a preloader, call `handle.pollAd()` to replace that unit's current ad with a preloaded ad. It resolves to `false` if the pool is empty. The replacement preserves that unit's auto-refresh, auto-reload and reload-on-dismiss settings.
+
+The existing module methods remain available. `setAdUnitId()` selects which unit they operate on and retains ads for the other units. Module-level ad listeners follow the selected unit. Module-level preload listeners receive events for every unit.
+
 ## Test a local package with Yarn
 
 To try unpublished SDK changes in a host app, use Yarn Classic 1.x and install a tarball. This avoids Metro resolving a symlink into the SDK checkout, where the host app's `react-native` dependency may not be visible. The SDK repository's `yarn.lock` uses the Yarn 1 format.
