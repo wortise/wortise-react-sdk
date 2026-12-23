@@ -17,7 +17,7 @@ NativeModules.RNWortiseInterstitial = nativeModule;
 NativeModules.RNWortiseNativeAdLoader = nativeModule;
 NativeModules.RNWortiseRewarded = nativeModule;
 
-const { useAppOpen } = require('../src/useAppOpen');
+const { onFullscreenDismissed, onFullscreenShown, useAppOpen } = require('../src/useAppOpen');
 
 function Probe({ enabled }: { enabled: boolean }) {
   useAppOpen('test-app-open', enabled);
@@ -90,5 +90,16 @@ describe('useAppOpen', () => {
     changeState('active');
 
     expect(nativeModule.tryToShowAd).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the return from another screen of the app', () => {
+    render(true);
+
+    onFullscreenShown();
+    changeState('background');
+    changeState('active');
+    onFullscreenDismissed();
+
+    expect(nativeModule.tryToShowAd).not.toHaveBeenCalled();
   });
 });

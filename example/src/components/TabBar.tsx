@@ -37,7 +37,10 @@ export default function TabBar({ onSelect, selectedIndex, tabs }: Props) {
             testID={`tab-${title}`}
           >
             <View
-              style={[styles.indicator, selected && { backgroundColor: colors.secondaryContainer }]}
+              style={[
+                styles.indicator,
+                { backgroundColor: selected ? colors.secondaryContainer : 'transparent' },
+              ]}
             >
               <Image
                 source={icon}
@@ -71,6 +74,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     height: 32,
     justifyContent: 'center',
+    overflow: 'hidden',
     width: 64,
   },
   selectedTitle: {

@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { PermissionsAndroid, Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
+import {
+  PermissionsAndroid,
+  Platform,
+  StatusBar,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   RNWortiseAdSettings,
@@ -40,6 +48,7 @@ export default function App({ testMode = false }: Props) {
 function Home({ testMode }: Required<Props>) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const isDark = useColorScheme() === 'dark';
 
   const [index, setIndex] = useState(0);
   const [isInitialized, setInitialized] = useState(false);
@@ -62,7 +71,7 @@ function Home({ testMode }: Required<Props>) {
         { backgroundColor: colors.surface, paddingLeft: insets.left, paddingRight: insets.right },
       ]}
     >
-      <StatusBar barStyle="default" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       <View style={[styles.toolbar, { paddingTop: insets.top }]}>
         <View style={styles.titles}>

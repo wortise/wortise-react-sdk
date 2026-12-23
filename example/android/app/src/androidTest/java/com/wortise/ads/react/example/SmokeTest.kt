@@ -9,9 +9,9 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +31,7 @@ class SmokeTest {
             .putExtra("testMode", true)
 
         device.wakeUp()
+        device.pressHome()
 
         context.startActivity(intent)
 
@@ -89,12 +90,10 @@ class SmokeTest {
         repeat(MAX_ATTEMPTS) {
             find(button).click()
 
-            device.wait(Until.hasObject(By.res("status").text(RESULT)), LOAD_TIMEOUT)
-
-            if (find("status").text == "Loaded") return
+            if (device.wait(Until.hasObject(By.res("status").text("Loaded")), LOAD_TIMEOUT)) return
         }
 
-        assertEquals("Loaded", find("status").text)
+        fail("Status: ${find("status").text}")
     }
 
 
@@ -106,7 +105,5 @@ class SmokeTest {
         private const val PACKAGE = "com.wortise.ads.react.example"
 
         private const val UI_TIMEOUT = 20_000L
-
-        private val RESULT = Pattern.compile("Loaded|Failed to load")
     }
 }

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RNWortiseAdSettings, RNWortiseConsentManager } from '@wortise/react-native-sdk';
 import SampleModule from '../SampleModule';
 import { useColors } from '../theme';
+import { onFullscreenDismissed, onFullscreenShown } from '../useAppOpen';
 
 const DISMISS_DELAY_MS = 400;
 
@@ -116,10 +117,14 @@ export default function SettingsMenu() {
 }
 
 async function openAdInspector() {
+  onFullscreenShown();
+
   try {
     await SampleModule.openAdInspector();
   } catch (error) {
     Alert.alert('Google Ad Inspector', (error as Error).message);
+  } finally {
+    onFullscreenDismissed();
   }
 }
 

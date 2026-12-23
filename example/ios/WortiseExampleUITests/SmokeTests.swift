@@ -59,16 +59,14 @@ final class SmokeTests: XCTestCase {
     private func loadUntilLoaded(tab: String, button: String = "load") {
         element("tab-\(tab)").tap()
 
-        let finished = NSPredicate(format: "label IN %@", ["Loaded", "Failed to load"])
+        let isLoaded = NSPredicate(format: "label == %@", "Loaded")
 
         for _ in 0..<Self.maxAttempts {
             element(button).tap()
 
-            let expectation = XCTNSPredicateExpectation(predicate: finished, object: element("status"))
+            let expectation = XCTNSPredicateExpectation(predicate: isLoaded, object: element("status"))
 
-            _ = XCTWaiter.wait(for: [expectation], timeout: Self.loadTimeout)
-
-            if element("status").label == "Loaded" { return }
+            if XCTWaiter.wait(for: [expectation], timeout: Self.loadTimeout) == .completed { return }
         }
 
         XCTFail("Status: \(element("status").label)")

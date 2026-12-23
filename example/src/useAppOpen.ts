@@ -8,30 +8,31 @@ import {
 
 const DISMISS_GRACE_MS = 1000;
 
+let dismissedAt = 0;
+let isFullscreenVisible = false;
+
+export function onFullscreenDismissed() {
+  dismissedAt = Date.now();
+  isFullscreenVisible = false;
+}
+
+export function onFullscreenShown() {
+  isFullscreenVisible = true;
+}
+
 export function useAppOpen(adUnitId: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
 
-    let dismissedAt = 0;
-    let isAdShowing = false;
     let wasInBackground = false;
 
-    const onDismissed = () => {
-      dismissedAt = Date.now();
-      isAdShowing = false;
-    };
-
-    const onShown = () => {
-      isAdShowing = true;
-    };
-
     const subscriptions = [
-      RNWortiseAppOpen.addEventListener('onAppOpenDismissed', onDismissed),
-      RNWortiseAppOpen.addEventListener('onAppOpenShown', onShown),
-      RNWortiseInterstitial.addEventListener('onInterstitialDismissed', onDismissed),
-      RNWortiseInterstitial.addEventListener('onInterstitialShown', onShown),
-      RNWortiseRewarded.addEventListener('onRewardedDismissed', onDismissed),
-      RNWortiseRewarded.addEventListener('onRewardedShown', onShown),
+      RNWortiseAppOpen.addEventListener('onAppOpenDismissed', onFullscreenDismissed),
+      RNWortiseAppOpen.addEventListener('onAppOpenShown', onFullscreenShown),
+      RNWortiseInterstitial.addEventListener('onInterstitialDismissed', onFullscreenDismissed),
+      RNWortiseInterstitial.addEventListener('onInterstitialShown', onFullscreenShown),
+      RNWortiseRewarded.addEventListener('onRewardedDismissed', onFullscreenDismissed),
+      RNWortiseRewarded.addEventListener('onRewardedShown', onFullscreenShown),
 
       AppState.addEventListener('change', state => {
         if (state === 'background') wasInBackground = true;
@@ -40,7 +41,7 @@ export function useAppOpen(adUnitId: string, enabled: boolean) {
 
         wasInBackground = false;
 
-        if (isAdShowing || Date.now() - dismissedAt < DISMISS_GRACE_MS) return;
+        if (isFullscreenVisible || Date.now() - dismissedAt < DISMISS_GRACE_MS) return;
 
         RNWortiseAppOpen.tryToShowAd();
       }),
