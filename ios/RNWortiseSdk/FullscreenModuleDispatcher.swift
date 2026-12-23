@@ -3,8 +3,7 @@ import React
 
 final class FullscreenModuleDispatcher {
 
-    private let lock = NSLock()
-
+    private let lock        = NSLock()
     private var invalidated = false
 
 

@@ -26,8 +26,7 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
     reactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
   }
 
-  private val instances = mutableMapOf<String, AppOpenAd>()
-
+  private val instances     = mutableMapOf<String, AppOpenAd>()
   private val ownedPreloads = mutableSetOf<String>()
 
   private val preloadListener = object : PreloadListener {
@@ -63,7 +62,10 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   fun addListener(eventName: String) {}
 
   @ReactMethod
-  fun cooldownRemainingMs(adUnitId: String?, promise: Promise) {
+  fun cooldownRemainingMs(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.cooldownRemainingMs?.toDouble() ?: 0.0)
     }
@@ -105,28 +107,40 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   }
 
   @ReactMethod
-  fun isAvailable(adUnitId: String?, promise: Promise) {
+  fun isAvailable(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isAvailable == true)
     }
   }
 
   @ReactMethod
-  fun isDestroyed(adUnitId: String?, promise: Promise) {
+  fun isDestroyed(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isDestroyed ?: true)
     }
   }
 
   @ReactMethod
-  fun isInCooldown(adUnitId: String?, promise: Promise) {
+  fun isInCooldown(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isInCooldown == true)
     }
   }
 
   @ReactMethod
-  fun isShowing(adUnitId: String?, promise: Promise) {
+  fun isShowing(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isShowing == true)
     }
@@ -167,13 +181,18 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
       val previous = instances[adUnitId]
 
       ad.autoRefresh = previous?.autoRefresh ?: true
-      ad.autoReload = previous?.autoReload ?: false
+      ad.autoReload  = previous?.autoReload  ?: false
 
-      ad.listener = this
+      ad.listener         = this
       instances[adUnitId] = ad
 
       previous?.listener = null
-      if (previous != null) dispatcher.cleanUp { previous.destroy() }
+
+      if (previous != null) {
+        dispatcher.cleanUp {
+          previous.destroy()
+        }
+      }
 
       promise.resolve(true)
     }
@@ -252,7 +271,9 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
         listener      = preloadListener
       )
 
-      if (started) ownedPreloads.add(adUnitId)
+      if (started) {
+        ownedPreloads.add(adUnitId)
+      }
 
       promise.resolve(started)
     }
@@ -293,10 +314,13 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
   private fun destroyAd(adUnitId: String?) {
     val id = adUnitId ?: selectedAdUnitId ?: return
 
-    if (selectedAdUnitId == id) selectedAdUnitId = null
+    if (selectedAdUnitId == id) {
+      selectedAdUnitId = null
+    }
 
     instances.remove(id)?.also {
       it.listener = null
+
       it.destroy()
     }
   }
@@ -309,22 +333,36 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
 
   private fun getOrCreateAd(adUnitId: String): AppOpenAd {
     return instances.getOrPut(adUnitId) {
-      AppOpenAd(reactApplicationContext.currentActivity ?: reactApplicationContext, adUnitId).also {
+      AppOpenAd(
+        reactApplicationContext.currentActivity ?: reactApplicationContext,
+        adUnitId
+      ).also {
         it.listener = this
       }
     }
   }
 
-  private fun emitAdEvent(ad: AppOpenAd, eventName: String, data: WritableMap? = null) {
+  private fun emitAdEvent(
+    ad:        AppOpenAd,
+    eventName: String,
+    data:      WritableMap? = null
+  ) {
     val id = instances.entries.firstOrNull { it.value === ad }?.key ?: return
 
-    val params = adUnitIdMap(id).also { it.putMap("data", data) }
+    val params = adUnitIdMap(id).also {
+      it.putMap("data", data)
+    }
 
     emitEvent(eventName, params)
   }
 
-  private fun emitEvent(eventName: String, params: WritableMap? = null) {
-    if (dispatcher.isInvalidated || !reactApplicationContext.hasActiveReactInstance()) return
+  private fun emitEvent(
+    eventName: String,
+    params:    WritableMap? = null
+  ) {
+    if (dispatcher.isInvalidated || !reactApplicationContext.hasActiveReactInstance()) {
+      return
+    }
 
     eventEmitter.emit(eventName, params)
   }
@@ -339,17 +377,27 @@ class RNWortiseAppOpen(reactContext: ReactApplicationContext) : ReactContextBase
 
   override fun onHostDestroy() {
     dispatcher.dispatch {
-      instances.keys.toList().forEach { id -> dispatcher.cleanUp { destroyAd(id) } }
+      instances.keys.toList().forEach { id ->
+        dispatcher.cleanUp {
+          destroyAd(id)
+        }
+      }
     }
   }
 
   override fun invalidate() {
     if (!dispatcher.invalidate {
-      instances.keys.toList().forEach { id -> dispatcher.cleanUp { destroyAd(id) } }
+      instances.keys.toList().forEach { id ->
+        dispatcher.cleanUp {
+          destroyAd(id)
+        }
+      }
 
       destroyOwnedPreloads()
       selectedAdUnitId = null
-    }) return
+    }) {
+      return
+    }
 
     reactApplicationContext.removeLifecycleEventListener(this)
 

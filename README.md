@@ -21,11 +21,11 @@ See the [Wortise integration requirements](https://docs.wortise.com/react-native
 
 ## Compatibility
 
-| Package        | Supported range       |
-| -------------- | --------------------- |
-| `react-native` | `>=0.81.5`            |
-| `react`        | `>=19.1`              |
-| `expo`         | `>=54` (optional)     |
+| Package        | Supported range   |
+| -------------- | ----------------- |
+| `react-native` | `>=0.81.5`        |
+| `react`        | `>=19.1`          |
+| `expo`         | `>=54` (optional) |
 
 `expo` and `@expo/config-plugins` are optional peer dependencies. **React Native CLI projects do not require Expo.**
 
@@ -109,6 +109,7 @@ const homeAd = RNWortiseInterstitial.createForAdUnit('HOME_AD_UNIT_ID', {
   autoRefresh: true,
   reloadOnDismissed: true,
 });
+
 const gameAd = RNWortiseInterstitial.createForAdUnit('GAME_AD_UNIT_ID');
 
 const subscription = homeAd.addEventListener('onInterstitialLoaded', () => {
@@ -125,7 +126,9 @@ if (await homeAd.isAvailable) {
 // Release the ad and its event subscription when this placement is no longer needed.
 subscription.remove();
 homeAd.destroy();
+
 console.log(await homeAd.isDestroyed); // true
+
 gameAd.destroy();
 ```
 

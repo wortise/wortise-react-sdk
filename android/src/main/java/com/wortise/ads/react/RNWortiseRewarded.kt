@@ -47,16 +47,11 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
     }
   }
 
-  private val instances = mutableMapOf<String, RewardedAd>()
-
-  private val ownedPreloads = mutableSetOf<String>()
-
-  private val preloadParameters = mutableMapOf<String, RequestParameters>()
-
-  private val reloadOnDismissed = mutableSetOf<String>()
-
-  private val requestParameters = mutableMapOf<String, RequestParameters>()
-
+  private val instances                 = mutableMapOf<String, RewardedAd>()
+  private val ownedPreloads             = mutableSetOf<String>()
+  private val preloadParameters         = mutableMapOf<String, RequestParameters>()
+  private val reloadOnDismissed         = mutableSetOf<String>()
+  private val requestParameters         = mutableMapOf<String, RequestParameters>()
   private var selectedAdUnitId: String? = null
 
 
@@ -71,7 +66,10 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   fun addListener(eventName: String) {}
 
   @ReactMethod
-  fun cooldownRemainingMs(adUnitId: String?, promise: Promise) {
+  fun cooldownRemainingMs(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.cooldownRemainingMs?.toDouble() ?: 0.0)
     }
@@ -114,28 +112,40 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   }
 
   @ReactMethod
-  fun isAvailable(adUnitId: String?, promise: Promise) {
+  fun isAvailable(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isAvailable == true)
     }
   }
 
   @ReactMethod
-  fun isDestroyed(adUnitId: String?, promise: Promise) {
+  fun isDestroyed(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isDestroyed ?: true)
     }
   }
 
   @ReactMethod
-  fun isInCooldown(adUnitId: String?, promise: Promise) {
+  fun isInCooldown(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isInCooldown == true)
     }
   }
 
   @ReactMethod
-  fun isShowing(adUnitId: String?, promise: Promise) {
+  fun isShowing(
+    adUnitId: String?,
+    promise:  Promise
+  ) {
     dispatcher.dispatch(promise) {
       promise.resolve(getAd(adUnitId)?.isShowing == true)
     }
@@ -177,14 +187,19 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
 
       val previous = instances[adUnitId]
 
-      ad.autoRefresh = previous?.autoRefresh ?: true
+      ad.autoRefresh              = previous?.autoRefresh       ?: true
       requestParameters[adUnitId] = preloadParameters[adUnitId] ?: RequestParameters()
 
-      ad.listener = this
+      ad.listener         = this
       instances[adUnitId] = ad
 
       previous?.listener = null
-      if (previous != null) dispatcher.cleanUp { previous.destroy() }
+
+      if (previous != null) {
+        dispatcher.cleanUp {
+          previous.destroy()
+        }
+      }
 
       promise.resolve(true)
     }
@@ -261,6 +276,7 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   fun startPreload(adUnitId: String, options: ReadableMap?, promise: Promise) {
     dispatcher.dispatch(promise) {
       val configuration = options.toPreloadConfiguration()
+
       val started = RewardedAdPreloader.start(
         context       = reactApplicationContext,
         adUnitId      = adUnitId,
@@ -295,7 +311,9 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
   private fun destroyAd(adUnitId: String?) {
     val id = adUnitId ?: selectedAdUnitId ?: return
 
-    if (selectedAdUnitId == id) selectedAdUnitId = null
+    if (selectedAdUnitId == id) {
+      selectedAdUnitId = null
+    }
 
     val ad = instances.remove(id)
 
@@ -303,6 +321,7 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
     requestParameters.remove(id)
 
     ad?.listener = null
+
     ad?.destroy()
   }
 
@@ -314,22 +333,36 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
 
   private fun getOrCreateAd(adUnitId: String): RewardedAd {
     return instances.getOrPut(adUnitId) {
-      RewardedAd(reactApplicationContext.currentActivity ?: reactApplicationContext, adUnitId).also {
+      RewardedAd(
+        reactApplicationContext.currentActivity ?: reactApplicationContext,
+        adUnitId
+      ).also {
         it.listener = this
       }
     }
   }
 
-  private fun emitAdEvent(ad: RewardedAd, eventName: String, data: WritableMap? = null) {
+  private fun emitAdEvent(
+    ad:        RewardedAd,
+    eventName: String,
+    data:      WritableMap? = null
+  ) {
     val id = instances.entries.firstOrNull { it.value === ad }?.key ?: return
 
-    val params = adUnitIdMap(id).also { it.putMap("data", data) }
+    val params = adUnitIdMap(id).also {
+      it.putMap("data", data)
+    }
 
     emitEvent(eventName, params)
   }
 
-  private fun emitEvent(eventName: String, params: WritableMap? = null) {
-    if (dispatcher.isInvalidated || !reactApplicationContext.hasActiveReactInstance()) return
+  private fun emitEvent(
+    eventName: String,
+    params:    WritableMap? = null
+  ) {
+    if (dispatcher.isInvalidated || !reactApplicationContext.hasActiveReactInstance()) {
+      return
+    }
 
     eventEmitter.emit(eventName, params)
   }
@@ -344,20 +377,30 @@ class RNWortiseRewarded(reactContext: ReactApplicationContext) : ReactContextBas
 
   override fun onHostDestroy() {
     dispatcher.dispatch {
-      instances.keys.toList().forEach { id -> dispatcher.cleanUp { destroyAd(id) } }
+      instances.keys.toList().forEach { id ->
+        dispatcher.cleanUp {
+          destroyAd(id)
+        }
+      }
     }
   }
 
   override fun invalidate() {
     if (!dispatcher.invalidate {
-      instances.keys.toList().forEach { id -> dispatcher.cleanUp { destroyAd(id) } }
+      instances.keys.toList().forEach { id ->
+        dispatcher.cleanUp {
+          destroyAd(id)
+        }
+      }
 
       destroyOwnedPreloads()
       preloadParameters.clear()
       requestParameters.clear()
       reloadOnDismissed.clear()
       selectedAdUnitId = null
-    }) return
+    }) {
+      return
+    }
 
     reactApplicationContext.removeLifecycleEventListener(this)
 
