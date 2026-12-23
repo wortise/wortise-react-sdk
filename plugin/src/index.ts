@@ -152,7 +152,7 @@ const withReactNativeWortise: ConfigPlugin<PluginParameters> = (
 ) => {
   if (androidGoogleAppId === undefined) {
     console.warn(
-      "No 'androidGoogleAppId' was provided. The native Google Mobile Ads SDK will crash on Android without it.",
+      "No 'androidGoogleAppId' was provided. Google ads may not be served on Android without it.",
     );
   }
 
