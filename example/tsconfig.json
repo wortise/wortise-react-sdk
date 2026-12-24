@@ -1,0 +1,20 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "paths": {
+      "@wortise/react-native-sdk": [
+        "../src"
+      ],
+      "react": [
+        "./node_modules/@types/react"
+      ],
+      "react-native": [
+        "./node_modules/react-native/types_generated"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "__tests__"
+  ]
+}

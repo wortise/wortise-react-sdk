@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <color name="wt_primary">#B01B4F</color>
+    <color name="wt_on_primary">#FFFFFF</color>
+    <color name="wt_primary_container">#FFD9E1</color>
+    <color name="wt_on_primary_container">#3F0019</color>
+
+    <color name="wt_secondary">#75565D</color>
+    <color name="wt_on_secondary">#FFFFFF</color>
+    <color name="wt_secondary_container">#FFD9E1</color>
+    <color name="wt_on_secondary_container">#2C151B</color>
+
+    <color name="wt_tertiary">#7C5635</color>
+    <color name="wt_on_tertiary">#FFFFFF</color>
+    <color name="wt_tertiary_container">#FFDCC1</color>
+    <color name="wt_on_tertiary_container">#2E1500</color>
+
+    <color name="wt_error">#BA1A1A</color>
+    <color name="wt_on_error">#FFFFFF</color>
+    <color name="wt_error_container">#FFDAD6</color>
+    <color name="wt_on_error_container">#410002</color>
+
+    <color name="wt_background">#FFF8F8</color>
+    <color name="wt_on_background">#22191B</color>
+    <color name="wt_surface">#FFF8F8</color>
+    <color name="wt_on_surface">#22191B</color>
+    <color name="wt_surface_variant">#F2DDE1</color>
+    <color name="wt_on_surface_variant">#514347</color>
+    <color name="wt_outline">#837377</color>
+    <color name="wt_outline_variant">#D5C2C6</color>
+
+</resources>

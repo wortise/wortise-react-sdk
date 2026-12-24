@@ -1,6 +1,6 @@
 # Wortise React Native plugin
 
-npm package `@wortise/react-native-sdk`, with an Expo config plugin (`plugin/`). Wraps the Android SDK (`android/build.gradle` pin) and the iOS SDK (`RNWortiseSdk.podspec` pin). Old architecture (works on the new one through interop). Sample app: `../wortise-react-expo-sample` (`file:` dependency, copied by yarn: reinstall after edits).
+npm package `@wortise/react-native-sdk`, with an Expo config plugin (`plugin/`). Wraps the Android SDK (`android/build.gradle` pin) and the iOS SDK (`RNWortiseSdk.podspec` pin). Old architecture (works on the new one through interop). Example app: `example/` (plain React Native, uses the plugin source directly).
 
 The `wortise-sdk` agent plugin (repo `wortise/wortise-sdk-agent`) holds the full context: how this repo relates to the other SDKs and plugins, versioning, branches, and the release procedure (`wortise-release` skill). Read it before releasing or making cross-platform changes.
 
