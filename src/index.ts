@@ -49,3 +49,15 @@ export type { WortiseRequestParameters } from './WortiseRequestParameters';
 export type { WortiseRevenueData } from './WortiseRevenueData';
 
 export type { SizeChangeEvent, WortiseBannerProps } from './WortiseBannerProps';
+
+export type {
+  WortiseAppOpenAdOptions,
+  WortiseFullscreenAdOptions,
+  WortiseReloadableAdOptions,
+} from './WortiseFullscreenAd';
+
+export type { WortiseAppOpenAd } from './RNWortiseAppOpen';
+
+export type { WortiseInterstitialAd } from './RNWortiseInterstitial';
+
+export type { WortiseRewardedAd } from './RNWortiseRewarded';

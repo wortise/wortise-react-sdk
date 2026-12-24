@@ -1,6 +1,6 @@
-import { EmitterSubscription, NativeEventEmitter, NativeModules } from 'react-native';
+import { NativeEventEmitter, NativeModules } from 'react-native';
+import { createFullscreenAd, WortiseReloadableAdOptions } from './WortiseFullscreenAd';
 import { WortisePreloadOptions } from './WortisePreloadOptions';
-import { WortiseRequestParameters } from './WortiseRequestParameters';
 import { WortiseRevenueData } from './WortiseRevenueData';
 
 const { RNWortiseRewarded } = NativeModules;
@@ -25,79 +25,115 @@ type RewardedEventMap = {
 
 export type RewardedEvent = keyof RewardedEventMap;
 
-export default {
-  get cooldownRemainingMs() {
-    return RNWortiseRewarded.cooldownRemainingMs();
-  },
+const independentAdUnits = new Set<string>();
 
-  get isAvailable() {
-    return RNWortiseRewarded.isAvailable();
-  },
+let appliedSelectionVersion = 0;
+let selectedAdUnitId: string | null = null;
+let selectionVersion = 0;
 
-  get isInCooldown() {
-    return RNWortiseRewarded.isInCooldown();
-  },
+function createForAdUnit(adUnitId: string, options: WortiseReloadableAdOptions = {}) {
+  RNWortiseRewarded.createAd(adUnitId);
+  independentAdUnits.add(adUnitId);
 
-  get isShowing() {
-    return RNWortiseRewarded.isShowing();
-  },
+  if (options.autoRefresh !== undefined) {
+    RNWortiseRewarded.setAutoRefresh(adUnitId, options.autoRefresh);
+  }
 
-  addEventListener<K extends RewardedEvent>(
-    eventType: K,
-    handler: (event: RewardedEventMap[K]) => void,
-  ): EmitterSubscription {
-    return emitter.addListener(eventType, event => handler(event as RewardedEventMap[K]));
-  },
+  if (options.reloadOnDismissed !== undefined) {
+    RNWortiseRewarded.setReloadOnDismissed(adUnitId, options.reloadOnDismissed);
+  }
 
-  destroy() {
-    RNWortiseRewarded.destroy();
-  },
+  return Object.assign(
+    createFullscreenAd<RewardedEventMap>(
+      RNWortiseRewarded,
+      emitter,
+      () => adUnitId,
+      false,
+      () => independentAdUnits.delete(adUnitId),
+    ),
+    {
+      adUnitId,
 
-  destroyAllPreloads() {
-    RNWortiseRewarded.destroyAllPreloads();
-  },
+      pollAd(): Promise<boolean> {
+        return RNWortiseRewarded.pollAd(adUnitId);
+      },
 
-  destroyPreload(adUnitId: string): Promise<boolean> {
-    return RNWortiseRewarded.destroyPreload(adUnitId);
-  },
+      setReloadOnDismissed(enabled: boolean): void {
+        RNWortiseRewarded.setReloadOnDismissed(adUnitId, enabled);
+      },
+    },
+  );
+}
 
-  getNumAdsAvailable(adUnitId: string): Promise<number> {
-    return RNWortiseRewarded.getNumAdsAvailable(adUnitId);
-  },
+export type WortiseRewardedAd = ReturnType<typeof createForAdUnit>;
 
-  async isAdAvailable(adUnitId: string): Promise<boolean> {
-    return (await RNWortiseRewarded.getNumAdsAvailable(adUnitId)) > 0;
-  },
+function selectAdUnit(adUnitId: string, polled = false): void {
+  if (
+    selectedAdUnitId !== null &&
+    !independentAdUnits.has(selectedAdUnitId) &&
+    (!polled || selectedAdUnitId !== adUnitId)
+  ) {
+    RNWortiseRewarded.destroy(selectedAdUnitId);
+  }
 
-  loadAd(requestParameters?: WortiseRequestParameters) {
-    RNWortiseRewarded.loadAd(requestParameters ?? {});
-  },
+  selectedAdUnitId = adUnitId;
+  RNWortiseRewarded.setAdUnitId(adUnitId);
+}
 
-  pollAd(adUnitId: string): Promise<boolean> {
-    return RNWortiseRewarded.pollAd(adUnitId);
-  },
+export default Object.assign(
+  createFullscreenAd<RewardedEventMap>(
+    RNWortiseRewarded,
+    emitter,
+    () => selectedAdUnitId,
+    true,
+    id => {
+      appliedSelectionVersion = ++selectionVersion;
 
-  reloadAd(requestParameters?: WortiseRequestParameters) {
-    RNWortiseRewarded.reloadAd(requestParameters ?? {});
-  },
+      if (id !== null) independentAdUnits.delete(id);
+    },
+  ),
+  {
+    createForAdUnit,
 
-  removeAllListeners(eventType: RewardedEvent) {
-    emitter.removeAllListeners(eventType);
-  },
+    destroyAllPreloads(): void {
+      RNWortiseRewarded.destroyAllPreloads();
+    },
 
-  setAdUnitId(adUnitId: string) {
-    RNWortiseRewarded.setAdUnitId(adUnitId);
-  },
+    destroyPreload(adUnitId: string): Promise<boolean> {
+      return RNWortiseRewarded.destroyPreload(adUnitId);
+    },
 
-  setAutoRefresh(autoRefresh: boolean) {
-    RNWortiseRewarded.setAutoRefresh(autoRefresh);
-  },
+    getNumAdsAvailable(adUnitId: string): Promise<number> {
+      return RNWortiseRewarded.getNumAdsAvailable(adUnitId);
+    },
 
-  showAd() {
-    return RNWortiseRewarded.showAd();
-  },
+    async isAdAvailable(adUnitId: string): Promise<boolean> {
+      return (await RNWortiseRewarded.getNumAdsAvailable(adUnitId)) > 0;
+    },
 
-  startPreload(adUnitId: string, options?: WortisePreloadOptions): Promise<boolean> {
-    return RNWortiseRewarded.startPreload(adUnitId, options ?? {});
+    async pollAd(adUnitId: string): Promise<boolean> {
+      const version = ++selectionVersion;
+      const polled: boolean = await RNWortiseRewarded.pollAd(adUnitId);
+
+      if (polled && version > appliedSelectionVersion) {
+        appliedSelectionVersion = version;
+        selectAdUnit(adUnitId, true);
+      }
+
+      return polled;
+    },
+
+    setAdUnitId(adUnitId: string): void {
+      appliedSelectionVersion = ++selectionVersion;
+      selectAdUnit(adUnitId);
+    },
+
+    setReloadOnDismissed(enabled: boolean): void {
+      RNWortiseRewarded.setReloadOnDismissed(selectedAdUnitId, enabled);
+    },
+
+    startPreload(adUnitId: string, options?: WortisePreloadOptions): Promise<boolean> {
+      return RNWortiseRewarded.startPreload(adUnitId, options ?? {});
+    },
   },
-};
+);

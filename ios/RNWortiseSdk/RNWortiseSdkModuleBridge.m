@@ -31,10 +31,13 @@ RCT_EXTERN_METHOD(setUserId:(NSString *)userId)
 
 @interface RCT_EXTERN_MODULE(RNWortiseAppOpen, RCTEventEmitter)
 
-RCT_EXTERN_METHOD(cooldownRemainingMs:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(cooldownRemainingMs:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(destroy)
+RCT_EXTERN_METHOD(createAd:(NSString *)adUnitId)
+
+RCT_EXTERN_METHOD(destroy:(NSString *)adUnitId)
 
 RCT_EXTERN_METHOD(destroyAllPreloads)
 
@@ -46,37 +49,50 @@ RCT_EXTERN_METHOD(getNumAdsAvailable:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(loadAd:(NSDictionary *)requestParameters)
+RCT_EXTERN_METHOD(loadAd:(NSString *)adUnitId
+                  requestParameters:(NSDictionary *)requestParameters)
 
-RCT_EXTERN_METHOD(isAvailable:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isAvailable:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(isInCooldown:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isInCooldown:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(isShowing:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isShowing:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
 RCT_EXTERN_METHOD(pollAd:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(reloadAd:(NSDictionary *)requestParameters)
+RCT_EXTERN_METHOD(reloadAd:(NSString *)adUnitId
+                  requestParameters:(NSDictionary *)requestParameters)
 
 RCT_EXTERN_METHOD(setAdUnitId:(NSString *)adUnitId)
 
-RCT_EXTERN_METHOD(setAutoRefresh:(BOOL)autoRefresh)
+RCT_EXTERN_METHOD(setAutoRefresh:(NSString *)adUnitId
+                  autoRefresh:(BOOL)autoRefresh)
 
-RCT_EXTERN_METHOD(setAutoReload:(BOOL)autoReload)
+RCT_EXTERN_METHOD(setAutoReload:(NSString *)adUnitId
+                  autoReload:(BOOL)autoReload)
 
-RCT_EXTERN_METHOD(showAd:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(showAd:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(tryToShowAd:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(tryToShowAd:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
 RCT_EXTERN_METHOD(startPreload:(NSString *)adUnitId
                   options:(NSDictionary *)options
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(isDestroyed:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
@@ -150,10 +166,13 @@ RCT_EXTERN_METHOD(setGender:(NSString *)gender)
 
 @interface RCT_EXTERN_MODULE(RNWortiseInterstitial, RCTEventEmitter)
 
-RCT_EXTERN_METHOD(cooldownRemainingMs:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(cooldownRemainingMs:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(destroy)
+RCT_EXTERN_METHOD(createAd:(NSString *)adUnitId)
+
+RCT_EXTERN_METHOD(destroy:(NSString *)adUnitId)
 
 RCT_EXTERN_METHOD(destroyAllPreloads)
 
@@ -165,43 +184,60 @@ RCT_EXTERN_METHOD(getNumAdsAvailable:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(loadAd:(NSDictionary *)requestParameters)
+RCT_EXTERN_METHOD(loadAd:(NSString *)adUnitId
+                  requestParameters:(NSDictionary *)requestParameters)
 
-RCT_EXTERN_METHOD(isAvailable:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isAvailable:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(isInCooldown:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isInCooldown:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(isShowing:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isShowing:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
 RCT_EXTERN_METHOD(pollAd:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(reloadAd:(NSDictionary *)requestParameters)
+RCT_EXTERN_METHOD(reloadAd:(NSString *)adUnitId
+                  requestParameters:(NSDictionary *)requestParameters)
 
 RCT_EXTERN_METHOD(setAdUnitId:(NSString *)adUnitId)
 
-RCT_EXTERN_METHOD(setAutoRefresh:(BOOL)autoRefresh)
+RCT_EXTERN_METHOD(setAutoRefresh:(NSString *)adUnitId
+                  autoRefresh:(BOOL)autoRefresh)
 
-RCT_EXTERN_METHOD(showAd:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(showAd:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
 RCT_EXTERN_METHOD(startPreload:(NSString *)adUnitId
                   options:(NSDictionary *)options
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(isDestroyed:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(setReloadOnDismissed:(NSString *)adUnitId
+                  enabled:(BOOL)enabled)
 
 @end
 
 @interface RCT_EXTERN_MODULE(RNWortiseRewarded, RCTEventEmitter)
 
-RCT_EXTERN_METHOD(cooldownRemainingMs:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(cooldownRemainingMs:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(destroy)
+RCT_EXTERN_METHOD(createAd:(NSString *)adUnitId)
+
+RCT_EXTERN_METHOD(destroy:(NSString *)adUnitId)
 
 RCT_EXTERN_METHOD(destroyAllPreloads)
 
@@ -213,34 +249,48 @@ RCT_EXTERN_METHOD(getNumAdsAvailable:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(loadAd:(NSDictionary *)requestParameters)
+RCT_EXTERN_METHOD(loadAd:(NSString *)adUnitId
+                  requestParameters:(NSDictionary *)requestParameters)
 
-RCT_EXTERN_METHOD(isAvailable:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isAvailable:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(isInCooldown:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isInCooldown:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(isShowing:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(isShowing:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
 RCT_EXTERN_METHOD(pollAd:(NSString *)adUnitId
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(reloadAd:(NSDictionary *)requestParameters)
+RCT_EXTERN_METHOD(reloadAd:(NSString *)adUnitId
+                  requestParameters:(NSDictionary *)requestParameters)
 
 RCT_EXTERN_METHOD(setAdUnitId:(NSString *)adUnitId)
 
-RCT_EXTERN_METHOD(setAutoRefresh:(BOOL)autoRefresh)
+RCT_EXTERN_METHOD(setAutoRefresh:(NSString *)adUnitId
+                  autoRefresh:(BOOL)autoRefresh)
 
-RCT_EXTERN_METHOD(showAd:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(showAd:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
 RCT_EXTERN_METHOD(startPreload:(NSString *)adUnitId
                   options:(NSDictionary *)options
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(isDestroyed:(NSString *)adUnitId
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(setReloadOnDismissed:(NSString *)adUnitId
+                  enabled:(BOOL)enabled)
 
 @end
 

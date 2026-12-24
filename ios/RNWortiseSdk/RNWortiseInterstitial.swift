@@ -19,7 +19,13 @@ class RNWortiseInterstitial: RCTEventEmitter {
     fileprivate static let EVENT_SHOWN             = "onInterstitialShown"
 
 
-    fileprivate var interstitialAd: WAInterstitialAd?
+    private let dispatcher                                       = FullscreenModuleDispatcher()
+    private var instances: [String: WAInterstitialAd]            = [:]
+    private var ownedPreloads: Set<String>                       = []
+    private var preloadParameters: [String: WARequestParameters] = [:]
+    private var reloadOnDismissed: Set<String>                   = []
+    private var requestParameters: [String: WARequestParameters] = [:]
+    private var selectedAdUnitId: String?
 
 
     override static func requiresMainQueueSetup() -> Bool {
@@ -43,131 +49,221 @@ class RNWortiseInterstitial: RCTEventEmitter {
             RNWortiseInterstitial.EVENT_SHOWN
         ]
     }
-    
 
 
-    @objc(cooldownRemainingMs:reject:)
-    func cooldownRemainingMs(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
-            resolve(Int((self?.interstitialAd?.cooldownRemaining ?? 0) * 1000))
+    @objc(cooldownRemainingMs:resolve:reject:)
+    func cooldownRemainingMs(
+        _ adUnitId: String?,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+            resolve(Int((self?.getAd(adUnitId)?.cooldownRemaining ?? 0) * 1000))
         }
     }
 
-    @objc
-    func destroy() {
-        DispatchQueue.main.async { [weak self] in
-            self?.interstitialAd?.destroy()
-            self?.interstitialAd = nil
+    @objc(createAd:)
+    func createAd(_ adUnitId: String) {
+        dispatcher.dispatch { [weak self] in
+            _ = self?.getOrCreateAd(adUnitId)
+        }
+    }
+
+    @objc(destroy:)
+    func destroy(_ adUnitId: String?) {
+        dispatcher.dispatch { [weak self] in
+            self?.destroyAd(adUnitId)
         }
     }
 
     @objc
     func destroyAllPreloads() {
-        DispatchQueue.main.async {
-            WAInterstitialAdPreloader.destroyAll()
+        dispatcher.dispatch { [weak self] in
+            self?.destroyOwnedPreloads()
         }
     }
 
     @objc(destroyPreload:resolve:reject:)
-    func destroyPreload(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async {
-            resolve(WAInterstitialAdPreloader.destroy(adUnitId: adUnitId))
-        }
-    }
+    func destroyPreload(
+        _ adUnitId: String,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
 
-    @objc(getNumAdsAvailable:resolve:reject:)
-    func getNumAdsAvailable(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async {
-            resolve(WAInterstitialAdPreloader.numAdsAvailable(adUnitId: adUnitId))
-        }
-    }
-
-    @objc(isAvailable:reject:)
-    func isAvailable(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
-            resolve(self?.interstitialAd?.isAvailable ?? false)
-        }
-    }
-
-    @objc(isInCooldown:reject:)
-    func isInCooldown(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
-            resolve(self?.interstitialAd?.isInCooldown ?? false)
-        }
-    }
-
-    @objc(isShowing:reject:)
-    func isShowing(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
-            resolve(self?.interstitialAd?.isShowing ?? false)
-        }
-    }
-
-    @objc(loadAd:)
-    func loadAd(_ requestParameters: NSDictionary?) {
-        DispatchQueue.main.async { [weak self] in
-
-            let parameters = WARequestParameters.from(requestParameters)
-
-            self?.interstitialAd?.loadAd(parameters: parameters)
-        }
-    }
-
-    @objc(pollAd:resolve:reject:)
-    func pollAd(_ adUnitId: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
-
-            guard let self = self, let ad = WAInterstitialAdPreloader.pollAd(adUnitId: adUnitId) else {
+            guard let self = self, self.ownedPreloads.remove(adUnitId) != nil else {
                 resolve(false)
                 return
             }
 
-            self.interstitialAd?.destroy()
+            let destroyed = WAInterstitialAdPreloader.destroy(adUnitId: adUnitId)
 
-            self.interstitialAd = ad
-            self.interstitialAd?.delegate = self
+            self.preloadParameters.removeValue(forKey: adUnitId)
+
+            resolve(destroyed)
+        }
+    }
+
+    @objc(getNumAdsAvailable:resolve:reject:)
+    func getNumAdsAvailable(
+        _ adUnitId: String,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) {
+            resolve(WAInterstitialAdPreloader.numAdsAvailable(adUnitId: adUnitId))
+        }
+    }
+
+    @objc(isAvailable:resolve:reject:)
+    func isAvailable(
+        _ adUnitId: String?,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+            resolve(self?.getAd(adUnitId)?.isAvailable ?? false)
+        }
+    }
+
+    @objc(isDestroyed:resolve:reject:)
+    func isDestroyed(
+        _ adUnitId: String?,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+            resolve(self?.getAd(adUnitId)?.isDestroyed ?? true)
+        }
+    }
+
+    @objc(isInCooldown:resolve:reject:)
+    func isInCooldown(
+        _ adUnitId: String?,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+            resolve(self?.getAd(adUnitId)?.isInCooldown ?? false)
+        }
+    }
+
+    @objc(isShowing:resolve:reject:)
+    func isShowing(
+        _ adUnitId: String?,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+            resolve(self?.getAd(adUnitId)?.isShowing ?? false)
+        }
+    }
+
+    @objc(loadAd:requestParameters:)
+    func loadAd(_ adUnitId: String?, requestParameters: NSDictionary?) {
+        dispatcher.dispatch { [weak self] in
+
+            guard let self = self,
+                  let id = adUnitId ?? self.selectedAdUnitId,
+                  let ad = self.instances[id] else { return }
+
+            let parameters = WARequestParameters.from(requestParameters)
+
+            self.requestParameters[id] = parameters
+
+            ad.loadAd(parameters: parameters)
+        }
+    }
+
+    @objc(pollAd:resolve:reject:)
+    func pollAd(
+        _ adUnitId: String,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+
+            guard let self = self,
+                  self.instances[adUnitId]?.isShowing != true,
+                  let ad = WAInterstitialAdPreloader.pollAd(adUnitId: adUnitId) else {
+                resolve(false)
+                return
+            }
+
+            let previous = self.instances.removeValue(forKey: adUnitId)
+
+            ad.autoRefresh                   = previous?.autoRefresh ?? true
+            self.requestParameters[adUnitId] = self.preloadParameters[adUnitId]
+
+            previous?.delegate = nil
+            previous?.destroy()
+
+            ad.delegate              = self
+            self.instances[adUnitId] = ad
 
             resolve(true)
         }
     }
 
-    @objc(reloadAd:)
-    func reloadAd(_ requestParameters: NSDictionary?) {
-        DispatchQueue.main.async { [weak self] in
+    @objc(reloadAd:requestParameters:)
+    func reloadAd(_ adUnitId: String?, requestParameters: NSDictionary?) {
+        dispatcher.dispatch { [weak self] in
+
+            guard let self = self,
+                  let id = adUnitId ?? self.selectedAdUnitId,
+                  let ad = self.instances[id] else { return }
 
             let parameters = WARequestParameters.from(requestParameters)
 
-            self?.interstitialAd?.reloadAd(parameters: parameters)
+            self.requestParameters[id] = parameters
+
+            ad.reloadAd(parameters: parameters)
         }
     }
 
     @objc(setAdUnitId:)
     func setAdUnitId(_ adUnitId: String) {
-        DispatchQueue.main.async { [weak self] in
+        dispatcher.dispatch { [weak self] in
 
             guard let self = self else {
                 return
             }
 
-            self.interstitialAd?.destroy()
+            self.selectedAdUnitId = adUnitId
 
-            self.interstitialAd = WAInterstitialAd(adUnitId: adUnitId)
-            self.interstitialAd?.delegate = self
+            _ = self.getOrCreateAd(adUnitId)
         }
     }
 
-    @objc(setAutoRefresh:)
-    func setAutoRefresh(_ autoRefresh: Bool) {
-        DispatchQueue.main.async { [weak self] in
-            self?.interstitialAd?.autoRefresh = autoRefresh
+    @objc(setAutoRefresh:autoRefresh:)
+    func setAutoRefresh(_ adUnitId: String?, autoRefresh: Bool) {
+        dispatcher.dispatch { [weak self] in
+            self?.getAd(adUnitId)?.autoRefresh = autoRefresh
         }
     }
 
-    @objc(showAd:reject:)
-    func showAd(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    @objc(setReloadOnDismissed:enabled:)
+    func setReloadOnDismissed(_ adUnitId: String?, enabled: Bool) {
+        dispatcher.dispatch { [weak self] in
+            guard let self = self, let id = adUnitId ?? self.selectedAdUnitId else { return }
 
-            guard let interstitialAd = self?.interstitialAd,
+            if enabled {
+                self.reloadOnDismissed.insert(id)
+            } else {
+                self.reloadOnDismissed.remove(id)
+            }
+        }
+    }
+
+    @objc(showAd:resolve:reject:)
+    func showAd(
+        _ adUnitId: String?,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+
+            guard let interstitialAd = self?.getAd(adUnitId),
                   let controller = RCTPresentedViewController() else {
                 resolve(false)
                 return
@@ -180,63 +276,176 @@ class RNWortiseInterstitial: RCTEventEmitter {
     }
 
     @objc(startPreload:options:resolve:reject:)
-    func startPreload(_ adUnitId: String, options: NSDictionary?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-        DispatchQueue.main.async { [weak self] in
+    func startPreload(
+        _ adUnitId: String,
+        options:    NSDictionary?,
+        resolve:    @escaping RCTPromiseResolveBlock,
+        reject:     @escaping RCTPromiseRejectBlock
+    ) {
+        dispatcher.dispatch(reject: reject) { [weak self] in
+
+            guard let self = self else {
+                resolve(false)
+                return
+            }
+
+            let configuration = WAPreloadConfiguration.from(options)
 
             let started = WAInterstitialAdPreloader.start(
                 adUnitId:      adUnitId,
-                configuration: WAPreloadConfiguration.from(options),
+                configuration: configuration,
                 delegate:      self
             )
 
+            if started {
+                self.ownedPreloads.insert(adUnitId)
+                self.preloadParameters[adUnitId] = configuration.parameters
+            }
+
             resolve(started)
+        }
+    }
+
+    private func getAd(_ adUnitId: String?) -> WAInterstitialAd? {
+        guard let id = adUnitId ?? selectedAdUnitId else { return nil }
+
+        return instances[id]
+    }
+
+    private func getOrCreateAd(_ adUnitId: String) -> WAInterstitialAd {
+        if let ad = instances[adUnitId] {
+            return ad
+        }
+
+        let ad              = WAInterstitialAd(adUnitId: adUnitId)
+        ad.delegate         = self
+        instances[adUnitId] = ad
+
+        return ad
+    }
+
+    private func destroyAd(_ adUnitId: String?) {
+        guard let id = adUnitId ?? selectedAdUnitId else { return }
+
+        if selectedAdUnitId == id {
+            selectedAdUnitId = nil
+        }
+
+        let ad       = instances.removeValue(forKey: id)
+        ad?.delegate = nil
+        ad?.destroy()
+
+        reloadOnDismissed.remove(id)
+        requestParameters.removeValue(forKey: id)
+    }
+
+    private func destroyOwnedPreloads() {
+        for id in ownedPreloads {
+            _ = WAInterstitialAdPreloader.destroy(adUnitId: id)
+        }
+
+        ownedPreloads.removeAll()
+        preloadParameters.removeAll()
+    }
+
+    private func emitAdEvent(_ ad: WAInterstitialAd, name: String, data: Any? = nil) {
+        guard !dispatcher.isInvalidated,
+              let id = instances.first(where: { $0.value === ad })?.key else { return }
+
+        sendEvent(withName: name, body: ["adUnitId": id, "data": data ?? NSNull()])
+    }
+
+    private func sendAdEvent(_ ad: WAInterstitialAd, name: String, data: Any? = nil) {
+        dispatcher.dispatch { [weak self] in
+            self?.emitAdEvent(ad, name: name, data: data)
+        }
+    }
+
+    private func sendPreloadEvent(_ name: String, adUnitId: String, body: Any) {
+        dispatcher.dispatch { [weak self] in
+
+            guard let self = self,
+                  self.ownedPreloads.contains(adUnitId),
+                  !self.dispatcher.isInvalidated else { return }
+
+            self.sendEvent(withName: name, body: body)
+        }
+    }
+
+    private func invalidateEventEmitter() {
+        super.invalidate()
+    }
+
+    override func invalidate() {
+        dispatcher.invalidate { [self] in
+
+            for id in Array(instances.keys) {
+                destroyAd(id)
+            }
+
+            destroyOwnedPreloads()
+            requestParameters.removeAll()
+            reloadOnDismissed.removeAll()
+            selectedAdUnitId = nil
+
+            invalidateEventEmitter()
         }
     }
 }
 
 extension RNWortiseInterstitial: WAInterstitialDelegate {
-  
+
     func didClick(interstitialAd: WAInterstitialAd) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_CLICKED, body: nil)
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_CLICKED)
     }
 
     func didDismiss(interstitialAd: WAInterstitialAd) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_DISMISSED, body: nil)
+        dispatcher.dispatch { [weak self] in
+
+            guard let self = self else { return }
+
+            self.emitAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_DISMISSED)
+
+            guard let id = self.instances.first(where: { $0.value === interstitialAd })?.key,
+                  self.reloadOnDismissed.contains(id) else { return }
+
+            interstitialAd.loadAd(parameters: self.requestParameters[id])
+        }
     }
 
     func didFailToLoad(interstitialAd: WAInterstitialAd, error: WAAdError) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_FAILED_TO_LOAD, body: error.toMap())
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_FAILED_TO_LOAD, data: error.toMap())
     }
 
     func didFailToShow(interstitialAd: WAInterstitialAd, error: WAAdError) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_FAILED_TO_SHOW, body: error.toMap())
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_FAILED_TO_SHOW, data: error.toMap())
     }
 
     func didImpress(interstitialAd: WAInterstitialAd) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_IMPRESSION, body: nil)
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_IMPRESSION)
     }
 
     func didLoad(interstitialAd: WAInterstitialAd) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_LOADED, body: nil)
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_LOADED)
     }
 
     func didPayRevenue(interstitialAd: WAInterstitialAd, data: WARevenueData) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_REVENUE_PAID, body: data.toMap())
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_REVENUE_PAID, data: data.toMap())
     }
 
     func didRefresh(interstitialAd: WAInterstitialAd) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_REFRESHED, body: nil)
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_REFRESHED)
     }
 
     func didShow(interstitialAd: WAInterstitialAd) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_SHOWN, body: nil)
+        sendAdEvent(interstitialAd, name: RNWortiseInterstitial.EVENT_SHOWN)
     }
 }
 
 extension RNWortiseInterstitial: WAPreloadDelegate {
 
     func didExhaustAds(adUnitId: String) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_ADS_EXHAUSTED, body: ["adUnitId": adUnitId])
+        sendPreloadEvent(RNWortiseInterstitial.EVENT_ADS_EXHAUSTED, adUnitId: adUnitId, body: ["adUnitId": adUnitId])
     }
 
     func didFailToPreloadAd(adUnitId: String, error: WAAdError) {
@@ -244,10 +453,10 @@ extension RNWortiseInterstitial: WAPreloadDelegate {
 
         body["adUnitId"] = adUnitId
 
-        sendEvent(withName: RNWortiseInterstitial.EVENT_FAILED_TO_PRELOAD, body: body)
+        sendPreloadEvent(RNWortiseInterstitial.EVENT_FAILED_TO_PRELOAD, adUnitId: adUnitId, body: body)
     }
 
     func didPreloadAd(adUnitId: String) {
-        sendEvent(withName: RNWortiseInterstitial.EVENT_AD_PRELOADED, body: ["adUnitId": adUnitId])
+        sendPreloadEvent(RNWortiseInterstitial.EVENT_AD_PRELOADED, adUnitId: adUnitId, body: ["adUnitId": adUnitId])
     }
 }

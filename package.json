@@ -15,7 +15,7 @@
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx --ignore-path .gitignore && tsc --noEmit",
     "lint-fix": "eslint . --ext .js,.jsx,.ts,.tsx --ignore-path .gitignore --fix",
     "prepare": "yarn build && yarn build:plugin",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test test/*.test.js"
   },
   "keywords": [
     "wortise",
