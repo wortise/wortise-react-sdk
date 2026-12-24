@@ -81,11 +81,23 @@ class SmokeTest {
         assertTrue(device.wait(Until.hasObject(By.res("show").enabled(true)), UI_TIMEOUT))
     }
 
+    private fun assertScreen(tab: String) {
+        val title = By.text("Load ${tab.lowercase()}")
+
+        assertTrue(
+            "$tab screen not found",
+            device.wait(Until.hasObject(By.res("load").hasDescendant(title)), UI_TIMEOUT)
+        )
+    }
+
     private fun find(testId: String): UiObject2 =
         checkNotNull(device.wait(Until.findObject(By.res(testId)), UI_TIMEOUT)) { "$testId not found" }
 
     private fun loadUntilLoaded(tab: String, button: String = "load") {
         find("tab-$tab").click()
+
+        // Every screen has a "load" button, so wait until the previous screen is gone
+        assertScreen(tab)
 
         repeat(MAX_ATTEMPTS) {
             find(button).click()
