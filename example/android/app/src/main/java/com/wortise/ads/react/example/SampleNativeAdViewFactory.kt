@@ -1,6 +1,7 @@
 package com.wortise.ads.react.example
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import com.wortise.ads.natives.NativeAdView
 import com.wortise.ads.natives.NativeAdViewBinder
@@ -21,5 +22,11 @@ class SampleNativeAdViewFactory(private val context: Context) : WortiseNativeAdV
         .build()
 
 
-    override fun createNativeAdView() = NativeAdView(ContextThemeWrapper(context, R.style.AppTheme), binder)
+    override fun createNativeAdView(): NativeAdView {
+        val configuration = Configuration().apply { uiMode = context.resources.configuration.uiMode }
+
+        val themedContext = ContextThemeWrapper(context.createConfigurationContext(configuration), R.style.AppTheme)
+
+        return NativeAdView(themedContext, binder)
+    }
 }

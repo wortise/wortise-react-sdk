@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet, useColorScheme } from 'react-native';
 import { WortiseNativeAd, WortiseNativeAdView } from '@wortise/react-native-sdk';
 import AdScreen from '../components/AdScreen';
 import Card from '../components/Card';
@@ -10,6 +10,7 @@ const AD_UNITS = ['test-native'];
 const FACTORY_ID = 'sample-native';
 
 export default function NativeScreen() {
+  const colorScheme = useColorScheme();
   const session = useAdSession(AD_UNITS[0]);
 
   const { logEvent, logRevenue, setStatus } = session;
@@ -61,7 +62,11 @@ export default function NativeScreen() {
         {nativeAd && (
           <WortiseNativeAdView
             factoryId={FACTORY_ID}
-            key={nativeAd.responseId}
+            key={
+              Platform.OS === 'android'
+                ? `${nativeAd.responseId}-${colorScheme}`
+                : nativeAd.responseId
+            }
             nativeAd={nativeAd}
             style={styles.nativeAd}
           />
