@@ -24,5 +24,13 @@ target 'WortiseExample' do
       config[:reactNativePath],
       :mac_catalyst_enabled => false
     )
+
+    installer.pods_project.targets.flat_map(&:build_configurations).each do |configuration|
+      minimum = configuration.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+
+      if minimum && minimum.to_f < 15.0
+        configuration.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      end
+    end
   end
 end
